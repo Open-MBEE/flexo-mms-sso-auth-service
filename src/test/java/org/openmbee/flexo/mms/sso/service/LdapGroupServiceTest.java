@@ -65,6 +65,17 @@ class LdapGroupServiceTest {
             exchange.getResponseBody().write(body);
             exchange.close();
         });
+        layer1.createContext("/stalled/groups", exchange -> {
+            exchange.sendResponseHeaders(200, 1000);
+            exchange.getResponseBody().flush();
+            try {
+                Thread.sleep(5000);
+            } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
+            }
+            exchange.close();
+        });
+        layer1.setExecutor(java.util.concurrent.Executors.newCachedThreadPool());
         layer1.start();
 
         properties = new LdapGroupProperties();
@@ -124,6 +135,15 @@ class LdapGroupServiceTest {
     void unreachableLdapThrows() {
         properties.setUrl("ldap://127.0.0.1:1");
         assertThrows(IllegalStateException.class, () -> service.lookupGroups("alice"));
+    }
+
+    @Test
+    void stalledLayer1BodyTimesOut() {
+        properties.setLayer1Url("http://127.0.0.1:" + layer1.getAddress().getPort() + "/stalled");
+        properties.setTimeout(500);
+        long start = System.currentTimeMillis();
+        assertThrows(IllegalStateException.class, () -> service.lookupGroups("alice"));
+        assertTrue(System.currentTimeMillis() - start < 3000);
     }
 
     @Test
