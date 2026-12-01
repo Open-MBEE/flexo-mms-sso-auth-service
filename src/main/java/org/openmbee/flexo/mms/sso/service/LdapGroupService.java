@@ -90,7 +90,7 @@ public class LdapGroupService {
                 .collect(Collectors.joining(")("));
         String filter = String.format(properties.getGroupSearchFilter(), escapeFilterValue(userDn), alternatives);
 
-        // LDAP compares cn case-insensitively; emit the layer1 spelling so groups match layer1 ids
+        // LDAP compares cn case-insensitively; prefer an exact layer1 id, else the layer1 spelling
         Map<String, String> candidatesByLowerCase = new HashMap<>();
         candidates.forEach(name -> candidatesByLowerCase.putIfAbsent(name.toLowerCase(Locale.ROOT), name));
 
@@ -110,7 +110,9 @@ public class LdapGroupService {
                 }
                 for (int i = 0; i < values.size(); i++) {
                     // the search filter should already restrict this; keep only groups layer1 knows
-                    String name = candidatesByLowerCase.get(String.valueOf(values.get(i)).toLowerCase(Locale.ROOT));
+                    String value = String.valueOf(values.get(i));
+                    String name = candidates.contains(value) ? value
+                            : candidatesByLowerCase.get(value.toLowerCase(Locale.ROOT));
                     if (name != null) {
                         groups.add(properties.getGroupNamespace() + name);
                     }

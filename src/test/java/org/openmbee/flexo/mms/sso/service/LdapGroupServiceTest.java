@@ -26,6 +26,7 @@ class LdapGroupServiceTest {
     private static final String BASE = "dc=openmbee,dc=org";
     private static final String GROUPS_TTL = """
             @prefix mms: <https://mms.openmbee.org/rdf/ontology/> .
+            <http://layer1-service/groups/ldap%2Fgroup%2FEng> a mms:Group ; mms:id "ldap/group/Eng" .
             <http://layer1-service/groups/ldap%2Fgroup%2Feng> a mms:Group ; mms:id "ldap/group/eng" .
             <http://layer1-service/groups/ldap%2Fgroup%2Fhr> a mms:Group ; mms:id "ldap/group/hr" .
             <http://layer1-service/groups/ldap%2Fgroup%2Fqa> a mms:Group ; mms:id "ldap/group/qa" .
