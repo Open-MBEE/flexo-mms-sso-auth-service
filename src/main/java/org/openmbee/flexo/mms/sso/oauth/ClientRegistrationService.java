@@ -29,8 +29,9 @@ public class ClientRegistrationService {
     static final String CLIENT_ID_PREFIX = "dcr_";
     private static final Set<String> AUTH_METHODS = Set.of("none", "client_secret_basic", "client_secret_post");
     private static final Set<String> GRANT_TYPES = Set.of("authorization_code", "refresh_token");
-    private static final int MAX_REDIRECT_URIS = 10;
+    static final int MAX_REDIRECT_URIS = 10;
     private static final int MAX_NAME_LENGTH = 200;
+    static final int MAX_REDIRECT_URI_LENGTH = 2048;
 
     private final OAuthServerProperties properties;
     private final OAuthServerProperties.Dcr config;
@@ -129,7 +130,7 @@ public class ClientRegistrationService {
         }
         List<String> uris = new ArrayList<>();
         for (Object item : list) {
-            if (!(item instanceof String uri) || uri.length() > 2048 || uri.contains("\n")
+            if (!(item instanceof String uri) || uri.length() > MAX_REDIRECT_URI_LENGTH || uri.contains("\n")
                     || !CimdClientResolver.isAcceptableRedirectUri(uri) || !redirectHostAllowed(uri)) {
                 throw new OAuthException(HttpStatus.BAD_REQUEST, "invalid_redirect_uri",
                         "redirect_uri is not allowed: " + item);

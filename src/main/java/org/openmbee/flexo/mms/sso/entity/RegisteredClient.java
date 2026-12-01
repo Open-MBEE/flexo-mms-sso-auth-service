@@ -25,8 +25,8 @@ public class RegisteredClient {
 
     private String clientName;
 
-    /** Newline-separated redirect URIs. */
-    @Column(nullable = false, length = 8192)
+    /** Newline-separated redirect URIs, sized for the registration limits. */
+    @Column(nullable = false, length = 20500)
     private String redirectUris;
 
     @Column(nullable = false)
