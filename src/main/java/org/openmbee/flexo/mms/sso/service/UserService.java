@@ -2,12 +2,14 @@ package org.openmbee.flexo.mms.sso.service;
 
 import org.openmbee.flexo.mms.sso.entity.ApiKey;
 import org.openmbee.flexo.mms.sso.entity.User;
+import org.openmbee.flexo.mms.sso.oauth.OAuthException;
 import org.openmbee.flexo.mms.sso.repository.UserRepository;
 import org.openmbee.flexo.mms.sso.util.UserIdExtractor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
@@ -243,21 +245,22 @@ public class UserService {
     }
 
     /**
-     * Looks up the user's LDAP groups and stores them on an existing user record; falls back to the
-     * stored groups when LDAP or layer1 is unavailable.
+     * Looks up the user's LDAP groups and stores them on an existing user record. Fails rather than
+     * reusing stored groups, so memberships revoked in LDAP are never reissued.
      */
     private List<String> currentLdapGroups(String userId) {
-        Optional<User> user = userRepository.findByUserId(userId);
+        List<String> groups;
         try {
-            List<String> groups = new ArrayList<>(ldapGroupService.lookupGroups(userId));
-            user.ifPresent(u -> {
-                u.setGroups(new ArrayList<>(groups));
-                userRepository.save(u);
-            });
-            return groups;
+            groups = new ArrayList<>(ldapGroupService.lookupGroups(userId));
         } catch (RuntimeException e) {
-            log.warn("LDAP group lookup failed for user '{}', using stored groups: {}", userId, e.getMessage());
-            return user.map(User::getGroups).map(g -> (List<String>) new ArrayList<>(g)).orElseGet(ArrayList::new);
+            log.warn("LDAP group lookup failed for user '{}': {}", userId, e.getMessage());
+            throw new OAuthException(HttpStatus.SERVICE_UNAVAILABLE, "temporarily_unavailable",
+                    "group lookup is unavailable");
         }
+        userRepository.findByUserId(userId).ifPresent(u -> {
+            u.setGroups(new ArrayList<>(groups));
+            userRepository.save(u);
+        });
+        return groups;
     }
 }

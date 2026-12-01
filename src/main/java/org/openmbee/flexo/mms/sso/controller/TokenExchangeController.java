@@ -235,6 +235,10 @@ public class TokenExchangeController {
             }
         }
 
+        // resolved before rotation so a failed LDAP lookup leaves the presented refresh token usable
+        List<String> ldapGroups = userService.usesLdapGroups() && presented.isPresent()
+                ? userService.getUserGroups(presented.get().getUserId()) : null;
+
         RefreshTokenService.IssuedRefreshToken rotated;
         try {
             rotated = refreshTokenService.rotate(refreshToken);
@@ -245,8 +249,8 @@ public class TokenExchangeController {
         String userId = rotated.entity().getUserId();
 
         // re-read groups from the user record so IdP membership changes propagate at refresh time
-        List<String> groups = boundClient != null && !userService.usesLdapGroups()
-                ? userService.getStoredGroups(userId) : userService.getUserGroups(userId);
+        List<String> groups = ldapGroups != null ? ldapGroups
+                : boundClient != null ? userService.getStoredGroups(userId) : userService.getUserGroups(userId);
 
         return issue(userId, groups, rotated, null);
     }
