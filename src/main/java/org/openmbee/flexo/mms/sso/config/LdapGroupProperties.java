@@ -14,7 +14,7 @@ public class LdapGroupProperties {
     private String base = "";
     /** Relative user DN; %s is the escaped user id and ",{base}" is appended. */
     private String userDnPattern = "uid=%s,ou=users";
-    /** Service account used to search; empty binds anonymously. */
+    /** Service account used to search (simple bind). */
     private String bindDn = "";
     private String bindPassword = "";
     /** First %s is the user DN, second the "attr=name)(attr=name" alternatives of the layer1 groups. */
