@@ -323,12 +323,11 @@ class UserServiceTest {
     }
 
     @Test
-    void getUserGroups_ldapSourceUnavailable_returnsStoredGroups() {
+    void getUserGroups_ldapSourceUnavailable_failsInsteadOfReusingStoredGroups() {
         ReflectionTestUtils.setField(userService, "groupSource", "ldap");
-        when(userRepository.findByUserId("testuser")).thenReturn(Optional.of(testUser));
         when(ldapGroupService.lookupGroups("testuser")).thenThrow(new IllegalStateException("down"));
 
-        assertEquals(List.of("group1", "group2", "admin"), userService.getUserGroups("testuser"));
+        assertThrows(org.openmbee.flexo.mms.sso.oauth.OAuthException.class, () -> userService.getUserGroups("testuser"));
         verify(userRepository, never()).save(any());
     }
 

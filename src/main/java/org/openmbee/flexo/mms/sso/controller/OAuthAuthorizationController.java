@@ -116,7 +116,12 @@ public class OAuthAuthorizationController {
         if (pending == null || System.currentTimeMillis() - pending.createdAt() > PENDING_TTL_MS) {
             return errorPage("This authorization request has expired. Please start again from your MCP client.");
         }
-        User user = currentUser(authentication);
+        User user;
+        try {
+            user = currentUser(authentication);
+        } catch (OAuthException e) {
+            return errorPage("Sign-in could not be completed: " + e.getMessage() + ". Please try again later.");
+        }
         if (!user.getUserId().equals(pending.userId())) {
             return errorPage("This authorization request belongs to a different user.");
         }

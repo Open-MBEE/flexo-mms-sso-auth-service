@@ -21,7 +21,6 @@ import javax.naming.directory.DirContext;
 import javax.naming.directory.InitialDirContext;
 import javax.naming.directory.SearchControls;
 import javax.naming.directory.SearchResult;
-import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -30,10 +29,17 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.Hashtable;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.stream.Collectors;
 
 /**
@@ -84,6 +90,10 @@ public class LdapGroupService {
                 .collect(Collectors.joining(")("));
         String filter = String.format(properties.getGroupSearchFilter(), escapeFilterValue(userDn), alternatives);
 
+        // LDAP compares cn case-insensitively; emit the layer1 spelling so groups match layer1 ids
+        Map<String, String> candidatesByLowerCase = new HashMap<>();
+        candidates.forEach(name -> candidatesByLowerCase.putIfAbsent(name.toLowerCase(Locale.ROOT), name));
+
         Set<String> groups = new LinkedHashSet<>();
         DirContext context = null;
         try {
@@ -99,9 +109,9 @@ public class LdapGroupService {
                     continue;
                 }
                 for (int i = 0; i < values.size(); i++) {
-                    String name = String.valueOf(values.get(i));
                     // the search filter should already restrict this; keep only groups layer1 knows
-                    if (candidates.contains(name)) {
+                    String name = candidatesByLowerCase.get(String.valueOf(values.get(i)).toLowerCase(Locale.ROOT));
+                    if (name != null) {
                         groups.add(properties.getGroupNamespace() + name);
                     }
                 }
@@ -141,12 +151,17 @@ public class LdapGroupService {
                 .header("Accept", "text/turtle")
                 .GET()
                 .build();
+        // the request timeout only covers the headers, so bound the whole exchange including the body
+        CompletableFuture<HttpResponse<String>> pending =
+                httpClient.sendAsync(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
         HttpResponse<String> response;
         try {
-            response = httpClient.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-        } catch (IOException e) {
-            throw new IllegalStateException("layer1 group listing failed: " + e.getMessage(), e);
+            response = pending.get(properties.getTimeout(), TimeUnit.MILLISECONDS);
+        } catch (ExecutionException | TimeoutException e) {
+            pending.cancel(true);
+            throw new IllegalStateException("layer1 group listing failed: " + e, e);
         } catch (InterruptedException e) {
+            pending.cancel(true);
             Thread.currentThread().interrupt();
             throw new IllegalStateException("layer1 group listing interrupted", e);
         }
