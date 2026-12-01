@@ -6,11 +6,11 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * A client allowed to use the authorization endpoint: either configured or resolved from a
- * Client ID Metadata Document. Public clients have no secret and must use PKCE.
+ * A client allowed to use the authorization endpoint: configured, dynamically registered, or resolved
+ * from a Client ID Metadata Document. Public clients have no secret and must use PKCE.
  */
 public record OAuthClient(String clientId, String encodedSecret, String name, List<String> redirectUris,
-                          boolean trusted, boolean metadataDocument) {
+                          boolean trusted, boolean metadataDocument, boolean registered) {
 
     private static final Set<String> LOOPBACK_HOSTS = Set.of("localhost", "127.0.0.1", "[::1]");
 

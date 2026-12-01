@@ -153,6 +153,7 @@ public class OAuthAuthorizationController {
         mav.addObject("clientName", client.displayName());
         mav.addObject("clientId", client.clientId());
         mav.addObject("metadataDocument", client.metadataDocument());
+        mav.addObject("registered", client.registered());
         mav.addObject("redirectHost", redirectHost(pending.redirectUri()));
         mav.addObject("resource", pending.resource());
         mav.addObject("scope", pending.scope());

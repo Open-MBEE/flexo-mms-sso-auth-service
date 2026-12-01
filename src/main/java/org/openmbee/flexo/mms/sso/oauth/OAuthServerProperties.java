@@ -9,7 +9,7 @@ import java.util.List;
 
 /**
  * Settings for the OAuth 2.1 authorization server used by MCP clients
- * (authorization code + PKCE, known clients and optional Client ID Metadata Documents).
+ * (authorization code + PKCE, known clients, optional dynamic registration and Client ID Metadata Documents).
  */
 @ConfigurationProperties(prefix = "flexo.sso-auth-service.oauth")
 public class OAuthServerProperties {
@@ -35,6 +35,7 @@ public class OAuthServerProperties {
 
     private List<Client> clients = new ArrayList<>();
     private Cimd cimd = new Cimd();
+    private Dcr dcr = new Dcr();
 
     public String resolveIssuer(HttpServletRequest request) {
         if (issuer != null && !issuer.isBlank()) {
@@ -96,6 +97,25 @@ public class OAuthServerProperties {
         public void setCacheTtl(long cacheTtl) { this.cacheTtl = cacheTtl; }
     }
 
+    public static class Dcr {
+        private boolean enabled = false;
+        /** Bearer token required at the registration endpoint; empty allows open registration. */
+        private String initialAccessToken = "";
+        /** Hosts allowed in https redirect URIs; "*.example.com" matches subdomains. Empty allows any. */
+        private List<String> allowedRedirectHosts = new ArrayList<>();
+        /** Upper bound on stored registrations; 0 disables the limit. */
+        private long maxClients = 10000;
+
+        public boolean isEnabled() { return enabled; }
+        public void setEnabled(boolean enabled) { this.enabled = enabled; }
+        public String getInitialAccessToken() { return initialAccessToken; }
+        public void setInitialAccessToken(String initialAccessToken) { this.initialAccessToken = initialAccessToken; }
+        public List<String> getAllowedRedirectHosts() { return allowedRedirectHosts; }
+        public void setAllowedRedirectHosts(List<String> allowedRedirectHosts) { this.allowedRedirectHosts = allowedRedirectHosts; }
+        public long getMaxClients() { return maxClients; }
+        public void setMaxClients(long maxClients) { this.maxClients = maxClients; }
+    }
+
     public boolean isEnabled() { return enabled; }
     public void setEnabled(boolean enabled) { this.enabled = enabled; }
     public String getIssuer() { return issuer; }
@@ -118,4 +138,6 @@ public class OAuthServerProperties {
     public void setClients(List<Client> clients) { this.clients = clients; }
     public Cimd getCimd() { return cimd; }
     public void setCimd(Cimd cimd) { this.cimd = cimd; }
+    public Dcr getDcr() { return dcr; }
+    public void setDcr(Dcr dcr) { this.dcr = dcr; }
 }
