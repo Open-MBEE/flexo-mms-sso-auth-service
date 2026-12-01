@@ -90,6 +90,9 @@ public class ProvisioningService {
     @Value("${flexo.sso-auth-service.provisioning.super_admins_group_id:super_admins}")
     private String superAdminsGroupId;
 
+    @Value("${flexo.sso-auth-service.group_source:idp}")
+    private String groupSource;
+
     private final TokenSigner tokenSigner;
     private final HttpClient httpClient = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(10))
@@ -108,6 +111,11 @@ public class ProvisioningService {
     @PostConstruct
     void init() {
         if (!enabled) {
+            return;
+        }
+        if ("ldap".equalsIgnoreCase(groupSource)) {
+            log.info("Provisioning disabled: group_source is ldap, so groups come from those already in layer1");
+            enabled = false;
             return;
         }
         if (orgGroupPattern == null || orgGroupPattern.isBlank()) {

@@ -211,7 +211,7 @@ public class TokenExchangeController {
             return oauthError(HttpStatus.UNAUTHORIZED, "invalid_grant", "could not determine user id from subject_token");
         }
 
-        List<String> groups = extractGroups(jwt);
+        List<String> groups = userService.usesLdapGroups() ? userService.getUserGroups(userId) : extractGroups(jwt);
 
         // keep the local user record fresh (groups are re-read from here on refresh)
         userService.saveOrUpdateUser(userId, jwt.getClaimAsString("name"), jwt.getClaimAsString("email"), groups);
@@ -245,7 +245,8 @@ public class TokenExchangeController {
         String userId = rotated.entity().getUserId();
 
         // re-read groups from the user record so IdP membership changes propagate at refresh time
-        List<String> groups = boundClient != null ? userService.getStoredGroups(userId) : userService.getUserGroups(userId);
+        List<String> groups = boundClient != null && !userService.usesLdapGroups()
+                ? userService.getStoredGroups(userId) : userService.getUserGroups(userId);
 
         return issue(userId, groups, rotated, null);
     }

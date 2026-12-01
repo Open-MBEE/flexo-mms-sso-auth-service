@@ -4,6 +4,8 @@ import org.openmbee.flexo.mms.sso.entity.ApiKey;
 import org.openmbee.flexo.mms.sso.entity.User;
 import org.openmbee.flexo.mms.sso.repository.UserRepository;
 import org.openmbee.flexo.mms.sso.util.UserIdExtractor;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.Authentication;
@@ -22,18 +24,32 @@ import java.util.Optional;
 @Service
 public class UserService {
 
+    private static final Logger log = LoggerFactory.getLogger(UserService.class);
+
     private final ApiKeyService apiKeyService;
     private final UserRepository userRepository;
     private final UserIdExtractor userIdExtractor;
 
+    private final LdapGroupService ldapGroupService;
+
     @Value("${flexo.sso-auth-service.group_claims_field:groups}")
     private String groupClaimsField;
 
+    /** "idp" takes groups from the IdP claim; "ldap" from LDAP membership in groups that exist in layer1. */
+    @Value("${flexo.sso-auth-service.group_source:idp}")
+    private String groupSource;
+
     @Autowired
-    public UserService(ApiKeyService apiKeyService, UserRepository userRepository, UserIdExtractor userIdExtractor) {
+    public UserService(ApiKeyService apiKeyService, UserRepository userRepository, UserIdExtractor userIdExtractor,
+                       LdapGroupService ldapGroupService) {
         this.apiKeyService = apiKeyService;
         this.userRepository = userRepository;
         this.userIdExtractor = userIdExtractor;
+        this.ldapGroupService = ldapGroupService;
+    }
+
+    public boolean usesLdapGroups() {
+        return "ldap".equalsIgnoreCase(groupSource);
     }
 
     @Transactional
@@ -53,15 +69,17 @@ public class UserService {
             email = oidcUser.getEmail();
             claims = oidcUser.getClaims();
             
-            // Get groups from claims if available
-            if (claims.containsKey(groupClaimsField) && claims.get(groupClaimsField) instanceof List) {
+            if (usesLdapGroups()) {
+                groups = new ArrayList<>(syncOidcUser(oidcUser).getGroups());
+            } else if (claims.containsKey(groupClaimsField) && claims.get(groupClaimsField) instanceof List) {
                 @SuppressWarnings("unchecked")
                 List<String> claimsGroups = (List<String>) claims.get(groupClaimsField);
                 groups = new ArrayList<>(claimsGroups);
             }
-            
-            // Store or update user information in database
-            saveOrUpdateUser(userId, name, email, groups);
+
+            if (!usesLdapGroups()) {
+                saveOrUpdateUser(userId, name, email, groups);
+            }
         } else {
             userId = authentication.getName();
             name = userId;
@@ -100,6 +118,11 @@ public class UserService {
     @Transactional
     public User syncOidcUser(OidcUser oidcUser) {
         String userId = userIdExtractor.extractUserIdFromOidcUser(oidcUser);
+        if (usesLdapGroups()) {
+            saveOrUpdateUser(userId, oidcUser.getFullName(), oidcUser.getEmail(), null);
+            currentLdapGroups(userId);
+            return userRepository.findByUserId(userId).orElseThrow();
+        }
         List<String> groups = new ArrayList<>();
         Object claimGroups = oidcUser.getClaims().get(groupClaimsField);
         if (claimGroups instanceof List<?> list) {
@@ -131,8 +154,11 @@ public class UserService {
      * @param username The username of the user
      * @return A list of group identifiers
      */
-    @Transactional(readOnly = true)
+    @Transactional
     public List<String> getUserGroups(String username) {
+        if (usesLdapGroups()) {
+            return currentLdapGroups(username);
+        }
         // First, check the database for the user and their groups
         Optional<User> userOpt = userRepository.findByUserId(username);
         if (userOpt.isPresent()) {
@@ -214,5 +240,24 @@ public class UserService {
         }
         
         return userRepository.save(user);
+    }
+
+    /**
+     * Looks up the user's LDAP groups and stores them on an existing user record; falls back to the
+     * stored groups when LDAP or layer1 is unavailable.
+     */
+    private List<String> currentLdapGroups(String userId) {
+        Optional<User> user = userRepository.findByUserId(userId);
+        try {
+            List<String> groups = new ArrayList<>(ldapGroupService.lookupGroups(userId));
+            user.ifPresent(u -> {
+                u.setGroups(new ArrayList<>(groups));
+                userRepository.save(u);
+            });
+            return groups;
+        } catch (RuntimeException e) {
+            log.warn("LDAP group lookup failed for user '{}', using stored groups: {}", userId, e.getMessage());
+            return user.map(User::getGroups).map(g -> (List<String>) new ArrayList<>(g)).orElseGet(ArrayList::new);
+        }
     }
 }
