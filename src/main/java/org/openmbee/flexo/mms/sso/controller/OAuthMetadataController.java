@@ -50,6 +50,9 @@ public class OAuthMetadataController {
         body.put("token_endpoint_auth_methods_supported", List.of("client_secret_basic", "client_secret_post", "none"));
         body.put("revocation_endpoint_auth_methods_supported", List.of("client_secret_basic", "client_secret_post", "none"));
         body.put("authorization_response_iss_parameter_supported", true);
+        if (clientRegistry.isRegistrationEnabled()) {
+            body.put("registration_endpoint", issuer + "/oauth/register");
+        }
         body.put("client_id_metadata_document_supported", clientRegistry.isCimdEnabled());
         if (!properties.getScopes().isEmpty()) {
             body.put("scopes_supported", properties.getScopes());

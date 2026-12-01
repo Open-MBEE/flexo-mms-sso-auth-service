@@ -100,7 +100,7 @@ public class SecurityConfig {
                         // /token authenticates via its grant (subject_token or refresh_token);
                         // /.well-known/jwks.json must be publicly readable by verifiers (layer1)
                         .requestMatchers("/", "/public/**", "/actuator/health", "/check", "/token", "/oauth/revoke",
-                                "/.well-known/**", "/error").permitAll()
+                                "/oauth/register", "/.well-known/**", "/error").permitAll()
                         .anyRequest().authenticated()
                 )
                 .oauth2Login(oauth2 -> oauth2
@@ -112,7 +112,7 @@ public class SecurityConfig {
                         .clearAuthentication(true)
                         .deleteCookies("JSESSIONID")
                 )
-                .csrf(csrf -> csrf.ignoringRequestMatchers("/keys/generate", "/keys/revoke/**", "/token", "/oauth/revoke"));  // Allow POST requests to these endpoints
+                .csrf(csrf -> csrf.ignoringRequestMatchers("/keys/generate", "/keys/revoke/**", "/token", "/oauth/revoke", "/oauth/register"));  // Allow POST requests to these endpoints
 
         return http.build();
     }

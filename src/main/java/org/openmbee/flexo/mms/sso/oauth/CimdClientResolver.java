@@ -150,13 +150,18 @@ public class CimdClientResolver {
     }
 
     private boolean hostAllowed(String host) {
-        List<String> allowed = config.getAllowedHosts();
+        return hostMatches(host, config.getAllowedHosts());
+    }
+
+    /** Empty allow-list matches any host; "*.example.com" matches subdomains. */
+    static boolean hostMatches(String host, List<String> allowed) {
         if (allowed == null || allowed.isEmpty()) {
             return true;
         }
         for (String entry : allowed) {
             String pattern = entry.trim().toLowerCase(Locale.ROOT);
-            if (pattern.startsWith("*.") ? host.endsWith(pattern.substring(1)) : host.equals(pattern)) {
+            String h = host == null ? "" : host.toLowerCase(Locale.ROOT);
+            if (pattern.startsWith("*.") ? h.endsWith(pattern.substring(1)) : h.equals(pattern)) {
                 return true;
             }
         }
@@ -231,7 +236,7 @@ public class CimdClientResolver {
         }
 
         String name = doc.path("client_name").asString(null);
-        return new OAuthClient(clientId, null, name, List.copyOf(redirectUris), false, true);
+        return new OAuthClient(clientId, null, name, List.copyOf(redirectUris), false, true, false);
     }
 
     private static void requireContains(JsonNode doc, String field, String value) {

@@ -54,6 +54,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "flexo.sso-auth-service.oauth.cimd.enabled=true",
         "flexo.sso-auth-service.oauth.cimd.allow_http=true",
         "flexo.sso-auth-service.oauth.cimd.allow_private_addresses=true",
+        "flexo.sso-auth-service.oauth.dcr.enabled=true",
+        "flexo.sso-auth-service.oauth.dcr.allowed_redirect_hosts=*.client.test",
         "flexo.sso-auth-service.oauth.clients[0].client_id=trusted-public",
         "flexo.sso-auth-service.oauth.clients[0].redirect_uris=http://127.0.0.1/callback",
         "flexo.sso-auth-service.oauth.clients[0].trusted=true",
@@ -103,6 +105,7 @@ class OAuthAuthorizationFlowTest {
                 .andExpect(jsonPath("$.token_endpoint").value("https://auth.test/sso/token"))
                 .andExpect(jsonPath("$.jwks_uri").value("https://auth.test/sso/.well-known/jwks.json"))
                 .andExpect(jsonPath("$.code_challenge_methods_supported[0]").value("S256"))
+                .andExpect(jsonPath("$.registration_endpoint").value("https://auth.test/sso/oauth/register"))
                 .andExpect(jsonPath("$.client_id_metadata_document_supported").value(true));
         mockMvc.perform(get("/.well-known/openid-configuration"))
                 .andExpect(status().isOk())
@@ -285,6 +288,70 @@ class OAuthAuthorizationFlowTest {
     }
 
     @Test
+    void registeredPublicClientUsesPkceAndAlwaysSeesConsent() throws Exception {
+        String redirect = "http://127.0.0.1/cb";
+        JsonNode reg = register(Map.of("client_name", "Registered Client", "redirect_uris", List.of(redirect),
+                "token_endpoint_auth_method", "none", "grant_types", List.of("authorization_code", "refresh_token")))
+                .andExpect(status().isCreated())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andReturnJson();
+        String clientId = reg.get("client_id").asString();
+        assertThat(reg.has("client_secret")).isFalse();
+        assertThat(reg.get("token_endpoint_auth_method").asString()).isEqualTo("none");
+
+        MockHttpSession session = new MockHttpSession();
+        MvcResult page = mockMvc.perform(authorizeRequest(clientId, "http://127.0.0.1:5555/cb").session(session).with(user("gina")))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("clientName", "Registered Client"))
+                .andExpect(model().attribute("registered", true))
+                .andReturn();
+        MvcResult approved = mockMvc.perform(post("/oauth/authorize/consent").session(session).with(user("gina")).with(csrf())
+                        .param("request_id", (String) page.getModelAndView().getModel().get("requestId"))
+                        .param("decision", "approve"))
+                .andExpect(status().isFound()).andReturn();
+        JsonNode tokens = exchangeCode(query(approved).get("code"), clientId, "http://127.0.0.1:5555/cb", VERIFIER)
+                .andExpect(status().isOk()).andReturnJson();
+        assertThat(verify(tokens.get("access_token").asString()).getClaim("client_id").asString()).isEqualTo(clientId);
+    }
+
+    @Test
+    void registeredConfidentialClientGetsSecret() throws Exception {
+        String redirect = "https://app.client.test/cb";
+        JsonNode reg = register(Map.of("redirect_uris", List.of(redirect)))
+                .andExpect(status().isCreated()).andReturnJson();
+        String clientId = reg.get("client_id").asString();
+        assertThat(reg.get("token_endpoint_auth_method").asString()).isEqualTo("client_secret_basic");
+        assertThat(reg.get("client_secret_expires_at").asLong()).isZero();
+
+        String code = consentAndGetCode(clientId, redirect, "hank");
+        exchangeCode(code, clientId, redirect, VERIFIER).andExpect(jsonPath("$.error").value("invalid_client"));
+        String code2 = consentAndGetCode(clientId, redirect, "hank");
+        String basic = "Basic " + Base64.getEncoder().encodeToString(
+                (clientId + ":" + reg.get("client_secret").asString()).getBytes(StandardCharsets.UTF_8));
+        mockMvc.perform(form(Map.of("grant_type", "authorization_code", "code", code2,
+                        "redirect_uri", redirect, "code_verifier", VERIFIER)).header("Authorization", basic))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void registrationRejectsInvalidMetadata() throws Exception {
+        register(Map.of("client_name", "x")).andExpect(jsonPath("$.error").value("invalid_redirect_uri"));
+        register(Map.of("redirect_uris", List.of("javascript:alert(1)")))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("invalid_redirect_uri"));
+        register(Map.of("redirect_uris", List.of("https://evil.test/cb")))
+                .andExpect(jsonPath("$.error").value("invalid_redirect_uri"));
+        register(Map.of("redirect_uris", List.of("http://127.0.0.1/cb"), "grant_types", List.of("client_credentials")))
+                .andExpect(jsonPath("$.error").value("invalid_client_metadata"));
+        register(Map.of("redirect_uris", List.of("http://127.0.0.1/cb"), "token_endpoint_auth_method", "private_key_jwt"))
+                .andExpect(jsonPath("$.error").value("invalid_client_metadata"));
+        register(Map.of("redirect_uris", List.of("http://127.0.0.1/cb"), "response_types", List.of("token")))
+                .andExpect(jsonPath("$.error").value("invalid_client_metadata"));
+        // unregistered ids with the registration prefix are unknown, not errors
+        exchangeCode("x", "dcr_unknown", "http://127.0.0.1/cb", VERIFIER)
+                .andExpect(jsonPath("$.error").value("invalid_client"));
+    }
+
+    @Test
     void legacyRefreshChainsKeepSingleAudience() throws Exception {
         String refresh = refreshTokenService.issue("legacy-user").value();
         JsonNode tokens = token(Map.of("grant_type", "refresh_token", "refresh_token", refresh))
@@ -332,6 +399,11 @@ class OAuthAuthorizationFlowTest {
     private JsonResult exchangeCode(String code, String clientId, String redirect, String verifier) throws Exception {
         return token(Map.of("grant_type", "authorization_code", "code", code, "client_id", clientId,
                 "redirect_uri", redirect, "code_verifier", verifier, "resource", RESOURCE));
+    }
+
+    private JsonResult register(Map<String, Object> metadata) throws Exception {
+        return new JsonResult(mockMvc.perform(post("/oauth/register").contentType(MediaType.APPLICATION_JSON)
+                .content(mapper.writeValueAsString(metadata))));
     }
 
     private JsonResult token(Map<String, String> params) throws Exception {

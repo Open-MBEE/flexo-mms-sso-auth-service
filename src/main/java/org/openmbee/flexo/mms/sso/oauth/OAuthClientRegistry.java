@@ -13,18 +13,21 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Looks up OAuth clients (configured first, then Client ID Metadata Documents) and authenticates
- * them at the token and revocation endpoints. Dynamic client registration is not supported.
+ * Looks up OAuth clients (configured, then dynamically registered, then Client ID Metadata Documents)
+ * and authenticates them at the token and revocation endpoints.
  */
 @Component
 public class OAuthClientRegistry {
 
     private final Map<String, OAuthClient> configured = new LinkedHashMap<>();
     private final CimdClientResolver cimdResolver;
+    private final ClientRegistrationService registrationService;
     private final PasswordEncoder passwordEncoder = PasswordEncoderFactories.createDelegatingPasswordEncoder();
 
-    public OAuthClientRegistry(OAuthServerProperties properties, CimdClientResolver cimdResolver) {
+    public OAuthClientRegistry(OAuthServerProperties properties, CimdClientResolver cimdResolver,
+                               ClientRegistrationService registrationService) {
         this.cimdResolver = cimdResolver;
+        this.registrationService = registrationService;
         for (OAuthServerProperties.Client c : properties.getClients()) {
             if (c.getClientId() == null || c.getClientId().isBlank()) {
                 throw new IllegalStateException("OAuth client entries require a client_id");
@@ -40,12 +43,16 @@ public class OAuthClientRegistry {
                 }
             }
             configured.put(c.getClientId(), new OAuthClient(c.getClientId(), secret, c.getName(),
-                    List.copyOf(c.getRedirectUris()), c.isTrusted(), false));
+                    List.copyOf(c.getRedirectUris()), c.isTrusted(), false, false));
         }
     }
 
     public boolean isCimdEnabled() {
         return cimdResolver.isEnabled();
+    }
+
+    public boolean isRegistrationEnabled() {
+        return registrationService.isEnabled();
     }
 
     public Optional<OAuthClient> find(String clientId) {
@@ -55,6 +62,10 @@ public class OAuthClientRegistry {
         OAuthClient client = configured.get(clientId);
         if (client != null) {
             return Optional.of(client);
+        }
+        Optional<OAuthClient> registered = registrationService.find(clientId);
+        if (registered.isPresent()) {
+            return registered;
         }
         return cimdResolver.resolve(clientId);
     }

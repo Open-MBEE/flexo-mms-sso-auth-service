@@ -204,6 +204,7 @@ The service acts as an OAuth 2.1 authorization server for [MCP](https://modelcon
 | `POST /token` `grant_type=authorization_code` | Redeems a code for an access token and a rotating refresh token |
 | `POST /token` `grant_type=refresh_token` | Rotates the refresh token; OAuth chains may only be refreshed by the client they were issued to |
 | `POST /oauth/revoke` | RFC 7009 revocation of a refresh token (revokes its whole chain) |
+| `POST /oauth/register` | RFC 7591 dynamic client registration (when `dcr.enabled`) |
 
 Access tokens carry `aud: [<jwt.audience>, <MCP resource>]` and a `client_id` claim; layer1 accepts them because its audience is included. Use RS256 so the MCP server and layer1 can verify tokens via `/.well-known/jwks.json` without sharing a secret.
 
@@ -213,9 +214,9 @@ Configuration (`flexo.sso-auth-service.oauth.*`, see `application.yml`):
 - `resources` / `FLEXO_OAUTH_RESOURCES`: comma-separated MCP server URLs (RFC 8707 `resource`) tokens may be issued for, e.g. `https://example.org/mcp`.
 - `clients`: known clients with `client_id`, optional `client_secret` (Spring Security encoded, e.g. `{bcrypt}...`), `name`, `redirect_uris` (exact match; loopback `http` URIs may use any port) and `trusted` (skip consent). Via environment: `FLEXO_SSOAUTHSERVICE_OAUTH_CLIENTS_0_CLIENTID`, `..._CLIENTS_0_REDIRECTURIS`, etc.
 - `cimd.enabled` / `FLEXO_OAUTH_CIMD_ENABLED`: accept [Client ID Metadata Documents](https://datatracker.ietf.org/doc/draft-ietf-oauth-client-id-metadata-document/) (an `https` URL as `client_id`). Documents are fetched without redirects, size- and time-limited, cached, and rejected if the host resolves to a private address. `cimd.allowed_hosts` optionally restricts which hosts may serve them. Such clients are public and always see the consent page.
+- `dcr.enabled` / `FLEXO_OAUTH_DCR_ENABLED`: accept [dynamic client registration](https://datatracker.ietf.org/doc/html/rfc7591) for clients that cannot be configured ahead of time. Clients may be public (`token_endpoint_auth_method: none`, PKCE only) or confidential (a generated `client_secret` is returned once and stored encoded); RFC 7591 defaults to `client_secret_basic` when the method is omitted. Registered clients always see the consent page. `dcr.initial_access_token` requires `Authorization: Bearer <token>` to register, `dcr.allowed_redirect_hosts` restricts `https` redirect hosts (loopback and private-use schemes are always allowed), and `dcr.max_clients` caps stored registrations.
 - `access_duration`, `refresh_duration`, `refresh_absolute_duration`, `code_duration`: lifetimes in milliseconds.
 
-Dynamic client registration is not supported.
 
 ## Advanced Configuration
 

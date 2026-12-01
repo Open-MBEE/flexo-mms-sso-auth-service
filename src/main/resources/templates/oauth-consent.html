@@ -32,6 +32,10 @@
                 This client is identified by its metadata document URL and is not pre-registered.
                 Only approve if you started this sign-in and trust the client.
             </div>
+            <div th:if="${registered}" class="alert alert-warning small">
+                This client registered itself and its name is not verified.
+                Only approve if you started this sign-in and trust the client.
+            </div>
             <p class="small">The application will be able to act as you with the same permissions you have in Flexo MMS.</p>
             <form method="post" th:action="@{/oauth/authorize/consent}">
                 <input type="hidden" name="request_id" th:value="${requestId}">

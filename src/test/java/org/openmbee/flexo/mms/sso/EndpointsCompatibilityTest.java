@@ -7,6 +7,7 @@ import org.openmbee.flexo.mms.sso.config.SecurityConfig;
 import org.openmbee.flexo.mms.sso.config.TestSecurityConfig;
 import org.openmbee.flexo.mms.sso.controller.MainController;
 import org.openmbee.flexo.mms.sso.entity.ApiKey;
+import org.openmbee.flexo.mms.sso.oauth.ClientRegistrationService;
 import org.openmbee.flexo.mms.sso.oauth.OAuthClientRegistry;
 import org.openmbee.flexo.mms.sso.service.ApiKeyService;
 import org.openmbee.flexo.mms.sso.service.AuthorizationCodeService;
@@ -72,6 +73,9 @@ public class EndpointsCompatibilityTest {
 
     @MockitoBean
     private AuthorizationCodeService authorizationCodeService;
+
+    @MockitoBean
+    private ClientRegistrationService clientRegistrationService;
 
     @Test
     public void testIndexEndpoint() throws Exception {
