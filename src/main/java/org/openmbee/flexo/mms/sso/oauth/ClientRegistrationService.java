@@ -32,17 +32,19 @@ public class ClientRegistrationService {
     private static final int MAX_REDIRECT_URIS = 10;
     private static final int MAX_NAME_LENGTH = 200;
 
+    private final OAuthServerProperties properties;
     private final OAuthServerProperties.Dcr config;
     private final RegisteredClientRepository repository;
     private final PasswordEncoder passwordEncoder = PasswordEncoderFactories.createDelegatingPasswordEncoder();
 
     public ClientRegistrationService(OAuthServerProperties properties, RegisteredClientRepository repository) {
+        this.properties = properties;
         this.config = properties.getDcr();
         this.repository = repository;
     }
 
     public boolean isEnabled() {
-        return config.isEnabled();
+        return properties.isEnabled() && config.isEnabled();
     }
 
     /** True when no initial access token is configured or the bearer token matches it. */
@@ -61,7 +63,7 @@ public class ClientRegistrationService {
 
     @Transactional(readOnly = true)
     public Optional<OAuthClient> find(String clientId) {
-        if (!config.isEnabled() || clientId == null || !clientId.startsWith(CLIENT_ID_PREFIX)) {
+        if (!isEnabled() || clientId == null || !clientId.startsWith(CLIENT_ID_PREFIX)) {
             return Optional.empty();
         }
         return repository.findByClientId(clientId).map(c -> new OAuthClient(c.getClientId(), c.getEncodedSecret(),
