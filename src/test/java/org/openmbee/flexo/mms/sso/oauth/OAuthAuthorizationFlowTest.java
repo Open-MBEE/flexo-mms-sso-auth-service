@@ -322,6 +322,7 @@ class OAuthAuthorizationFlowTest {
         String clientId = reg.get("client_id").asText();
         assertThat(reg.get("token_endpoint_auth_method").asText()).isEqualTo("client_secret_basic");
         assertThat(reg.get("client_secret_expires_at").asLong()).isZero();
+        assertThat(reg.get("grant_types").toString()).contains("refresh_token");
 
         String code = consentAndGetCode(clientId, redirect, "hank");
         exchangeCode(code, clientId, redirect, VERIFIER).andExpect(jsonPath("$.error").value("invalid_client"));
