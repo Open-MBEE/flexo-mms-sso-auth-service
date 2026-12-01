@@ -28,6 +28,7 @@ class LdapGroupServiceTest {
             @prefix mms: <https://mms.openmbee.org/rdf/ontology/> .
             <http://layer1-service/groups/ldap%2Fgroup%2Feng> a mms:Group ; mms:id "ldap/group/eng" .
             <http://layer1-service/groups/ldap%2Fgroup%2Fhr> a mms:Group ; mms:id "ldap/group/hr" .
+            <http://layer1-service/groups/ldap%2Fgroup%2Fqa> a mms:Group ; mms:id "ldap/group/qa" .
             <http://layer1-service/groups/super_admins> a mms:Group ; mms:id "super_admins" .
             """;
 
@@ -53,6 +54,7 @@ class LdapGroupServiceTest {
         addGroup("eng", "alice");
         addGroup("ops", "alice");
         addGroup("hr", "bob");
+        addGroup("QA", "bob");
         ldap.startListening();
 
         layer1 = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -104,7 +106,7 @@ class LdapGroupServiceTest {
     @Test
     void returnsLdapMembershipsAmongLayer1Groups() {
         assertEquals(List.of("ldap/group/eng"), service.lookupGroups("alice"));
-        assertEquals(List.of("ldap/group/hr"), service.lookupGroups("bob"));
+        assertEquals(List.of("ldap/group/hr", "ldap/group/qa"), service.lookupGroups("bob"));
         assertEquals("Bearer service-token", layer1Authorization.get());
     }
 

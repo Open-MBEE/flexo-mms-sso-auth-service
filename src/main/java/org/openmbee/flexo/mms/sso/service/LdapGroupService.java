@@ -29,9 +29,12 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.Hashtable;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
@@ -87,6 +90,10 @@ public class LdapGroupService {
                 .collect(Collectors.joining(")("));
         String filter = String.format(properties.getGroupSearchFilter(), escapeFilterValue(userDn), alternatives);
 
+        // LDAP compares cn case-insensitively; emit the layer1 spelling so groups match layer1 ids
+        Map<String, String> candidatesByLowerCase = new HashMap<>();
+        candidates.forEach(name -> candidatesByLowerCase.putIfAbsent(name.toLowerCase(Locale.ROOT), name));
+
         Set<String> groups = new LinkedHashSet<>();
         DirContext context = null;
         try {
@@ -102,9 +109,9 @@ public class LdapGroupService {
                     continue;
                 }
                 for (int i = 0; i < values.size(); i++) {
-                    String name = String.valueOf(values.get(i));
                     // the search filter should already restrict this; keep only groups layer1 knows
-                    if (candidates.contains(name)) {
+                    String name = candidatesByLowerCase.get(String.valueOf(values.get(i)).toLowerCase(Locale.ROOT));
+                    if (name != null) {
                         groups.add(properties.getGroupNamespace() + name);
                     }
                 }
