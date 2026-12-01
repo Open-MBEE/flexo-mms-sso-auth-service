@@ -152,7 +152,7 @@ flexo:
       url: ldaps://ldap.example.org:636
       base: dc=example,dc=org
       user_dn_pattern: "uid=%s,ou=users"   # %s = the user id from sso_user_id_field
-      bind_dn: cn=reader,dc=example,dc=org # empty binds anonymously
+      bind_dn: cn=reader,dc=example,dc=org # service account used for the search
       bind_password: ...
       group_search_filter: "(&(objectclass=group)(uniqueMember=%s)(|(%s)))"
       group_attribute: cn

@@ -54,7 +54,7 @@ flexo:
       base: ${FLEXO_LDAP_BASE:}
       # %s is the escaped user id; ",{base}" is appended
       user_dn_pattern: "${FLEXO_LDAP_USER_DN_PATTERN:uid=%s,ou=users}"
-      # service account for the group search; empty binds anonymously
+      # service account for the group search (simple bind; required)
       bind_dn: ${FLEXO_LDAP_BIND_DN:}
       bind_password: ${FLEXO_LDAP_BIND_PASSWORD:}
       # first %s: user DN, second %s: "cn=a)(cn=b" for the layer1 groups in group_namespace
