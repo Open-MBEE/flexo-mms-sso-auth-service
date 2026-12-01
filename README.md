@@ -136,6 +136,32 @@ flexo:
 - `jwt_user_id_field`: Field to use as the username in issued JWTs (Typically the same as sso_user_id_field)
 - `group_claims_field`: Field containing user groups/roles
 
+### Groups from LDAP (alternative to the IdP group claim)
+
+Set `group_source: ldap` (`FLEXO_GROUP_SOURCE=ldap`) to take JWT groups from LDAP instead of `group_claims_field`, as flexo-mms-auth-service does. Users still log in through the configured SSO; then:
+
+1. The service lists layer1's existing groups (`GET {layer1_url}/groups` with a short-lived `super_admins` service token) and keeps those whose id starts with `group_namespace`, e.g. `ldap/group/eng`.
+2. It searches LDAP with `group_search_filter`, filled with the user's DN (`user_dn_pattern` + `,` + `base`) and the candidate groups (`cn=eng)(cn=...`).
+3. The user's matching groups go into the JWT as `ldap/group/eng`, so they line up with the layer1 groups and their policies.
+
+```yaml
+flexo:
+  sso-auth-service:
+    group_source: ldap
+    ldap:
+      url: ldaps://ldap.example.org:636
+      base: dc=example,dc=org
+      user_dn_pattern: "uid=%s,ou=users"   # %s = the user id from sso_user_id_field
+      bind_dn: cn=reader,dc=example,dc=org # empty binds anonymously
+      bind_password: ...
+      group_search_filter: "(&(objectclass=group)(uniqueMember=%s)(|(%s)))"
+      group_attribute: cn
+      group_namespace: ldap/group/
+      layer1_url: http://layer1-service:8080
+```
+
+Groups are looked up at login, on every refresh, at token exchange and at API-key login, and stored on the user record. If layer1 or LDAP can't be reached, the last stored groups are used. Groups are only created in layer1 by its admins, so automatic provisioning is turned off in this mode. If layer1 has no groups in the namespace, the user gets no groups. Layer1's group list is cached for `layer1_groups_cache_ttl` milliseconds (60 seconds by default).
+
 ## API Endpoints
 
 ### Authentication Endpoints

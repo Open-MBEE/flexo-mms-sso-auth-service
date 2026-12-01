@@ -46,6 +46,28 @@ flexo:
     idp_issuer_uri: ${FLEXO_IDP_ISSUER_URI:${spring.security.oauth2.client.provider.oidc.issuer-uri:}}
     # optional audience the subject_token must carry (empty disables the check)
     idp_audience: ${FLEXO_IDP_AUDIENCE:}
+    # where JWT groups come from: "idp" (group_claims_field) or "ldap" (LDAP membership in groups
+    # that already exist in layer1; disables provisioning)
+    group_source: ${FLEXO_GROUP_SOURCE:idp}
+    ldap:
+      url: ${FLEXO_LDAP_URL:}
+      base: ${FLEXO_LDAP_BASE:}
+      # %s is the escaped user id; ",{base}" is appended
+      user_dn_pattern: "${FLEXO_LDAP_USER_DN_PATTERN:uid=%s,ou=users}"
+      # service account for the group search; empty binds anonymously
+      bind_dn: ${FLEXO_LDAP_BIND_DN:}
+      bind_password: ${FLEXO_LDAP_BIND_PASSWORD:}
+      # first %s: user DN, second %s: "cn=a)(cn=b" for the layer1 groups in group_namespace
+      group_search_filter: "${FLEXO_LDAP_GROUP_SEARCH_FILTER:(&(objectclass=group)(uniqueMember=%s)(|(%s)))}"
+      group_attribute: ${FLEXO_LDAP_GROUP_ATTRIBUTE:cn}
+      # layer1 group ids "{group_namespace}{cn}" map to LDAP groups; JWT groups use the same names
+      group_namespace: ${FLEXO_LDAP_GROUP_NAMESPACE:ldap/group/}
+      # network URL of layer1, used to list existing groups
+      layer1_url: ${FLEXO_LDAP_LAYER1_URL:${FLEXO_PROVISIONING_LAYER1_URL:}}
+      service_username: ${FLEXO_PROVISIONING_SERVICE_USERNAME:sso-provisioner}
+      super_admins_group_id: ${FLEXO_PROVISIONING_SUPER_ADMINS_GROUP_ID:super_admins}
+      layer1_groups_cache_ttl: ${FLEXO_LDAP_LAYER1_GROUPS_CACHE_TTL:60000}
+      timeout: ${FLEXO_LDAP_TIMEOUT:5000}
     provisioning:
       # auto-create layer1 orgs/groups/policies for org-encoding groups (create-only, never overwrites)
       enabled: ${FLEXO_PROVISIONING_ENABLED:false}
