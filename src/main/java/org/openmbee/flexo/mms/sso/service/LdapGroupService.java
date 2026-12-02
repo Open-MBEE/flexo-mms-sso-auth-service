@@ -73,9 +73,12 @@ public class LdapGroupService {
      * @throws IllegalStateException when layer1 or LDAP cannot be queried
      */
     public List<String> lookupGroups(String userId) {
-        if (properties.getUrl().isBlank() || properties.getLayer1Url().isBlank()
-                || properties.getBindDn().isBlank() || properties.getBindPassword().isBlank()) {
-            throw new IllegalStateException("ldap.url, ldap.bind_dn, ldap.bind_password and ldap.layer1_url must be configured");
+        if (properties.getUrl().isBlank() || properties.getLayer1Url().isBlank()) {
+            throw new IllegalStateException("ldap.url and ldap.layer1_url must be configured");
+        }
+        // a DN with an empty password is an unauthenticated bind (RFC 4513 5.1.2), which servers may accept silently
+        if (!properties.getBindDn().isBlank() && properties.getBindPassword().isBlank()) {
+            throw new IllegalStateException("ldap.bind_password must be set when ldap.bind_dn is set");
         }
         Set<String> candidates = layer1GroupNames();
         if (candidates.isEmpty()) {
@@ -198,9 +201,12 @@ public class LdapGroupService {
         env.put(Context.REFERRAL, "ignore");
         env.put("com.sun.jndi.ldap.connect.timeout", String.valueOf(properties.getTimeout()));
         env.put("com.sun.jndi.ldap.read.timeout", String.valueOf(properties.getTimeout()));
-        env.put(Context.SECURITY_AUTHENTICATION, "simple");
-        env.put(Context.SECURITY_PRINCIPAL, properties.getBindDn());
-        env.put(Context.SECURITY_CREDENTIALS, properties.getBindPassword());
+        // a blank bind_dn binds anonymously
+        if (!properties.getBindDn().isBlank()) {
+            env.put(Context.SECURITY_AUTHENTICATION, "simple");
+            env.put(Context.SECURITY_PRINCIPAL, properties.getBindDn());
+            env.put(Context.SECURITY_CREDENTIALS, properties.getBindPassword());
+        }
         return env;
     }
 

@@ -88,10 +88,12 @@ class LdapGroupServiceTest {
         properties.setBindPassword("secret");
         properties.setLayer1Url("http://127.0.0.1:" + layer1.getAddress().getPort() + "/");
 
-        TokenSigner signer = mock(TokenSigner.class);
+        signer = mock(TokenSigner.class);
         when(signer.sign(eq("sso-provisioner"), anyList(), anyLong())).thenReturn("service-token");
         service = new LdapGroupService(properties, signer);
     }
+
+    private TokenSigner signer;
 
     @AfterEach
     void tearDown() {
@@ -152,6 +154,20 @@ class LdapGroupServiceTest {
     @Test
     void unconfiguredThrows() {
         properties.setUrl("");
+        assertThrows(IllegalStateException.class, () -> service.lookupGroups("alice"));
+    }
+
+    @Test
+    void anonymousBindWhenBindDnIsBlank() {
+        List<String> authenticated = service.lookupGroups("alice");
+        properties.setBindDn("");
+        properties.setBindPassword("");
+        assertEquals(authenticated, new LdapGroupService(properties, signer).lookupGroups("alice"));
+    }
+
+    @Test
+    void bindDnWithoutPasswordThrows() {
+        properties.setBindPassword("");
         assertThrows(IllegalStateException.class, () -> service.lookupGroups("alice"));
     }
 
