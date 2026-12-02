@@ -7,7 +7,10 @@ import org.openmbee.flexo.mms.sso.config.SecurityConfig;
 import org.openmbee.flexo.mms.sso.config.TestSecurityConfig;
 import org.openmbee.flexo.mms.sso.controller.MainController;
 import org.openmbee.flexo.mms.sso.entity.ApiKey;
+import org.openmbee.flexo.mms.sso.oauth.ClientRegistrationService;
+import org.openmbee.flexo.mms.sso.oauth.OAuthClientRegistry;
 import org.openmbee.flexo.mms.sso.service.ApiKeyService;
+import org.openmbee.flexo.mms.sso.service.AuthorizationCodeService;
 import org.openmbee.flexo.mms.sso.service.ProvisioningService;
 import org.openmbee.flexo.mms.sso.service.RefreshTokenService;
 import org.openmbee.flexo.mms.sso.service.TokenSigner;
@@ -65,6 +68,15 @@ public class EndpointsCompatibilityTest {
     @MockBean
     private RefreshTokenService refreshTokenService;
 
+    @MockBean
+    private OAuthClientRegistry oauthClientRegistry;
+
+    @MockBean
+    private AuthorizationCodeService authorizationCodeService;
+
+    @MockBean
+    private ClientRegistrationService clientRegistrationService;
+
     @Test
     public void testIndexEndpoint() throws Exception {
         // Setup the main controller to return the index template
@@ -89,7 +101,7 @@ public class EndpointsCompatibilityTest {
 
     @Test
     public void testLoginEndpointWithoutApiKey() throws Exception {
-        mockMvc.perform(get("/login"))
+        mockMvc.perform(get("/api/login"))
             .andExpect(status().isUnauthorized());
     }
     
@@ -103,7 +115,7 @@ public class EndpointsCompatibilityTest {
         // whereas a plain JwtException surfaces as an AuthenticationServiceException)
         Mockito.when(jwtDecoder.decode("test-api-key")).thenThrow(new BadJwtException("not a valid token"));
 
-        mockMvc.perform(get("/login")
+        mockMvc.perform(get("/api/login")
                 .header("Authorization", "Bearer test-api-key"))
             .andExpect(status().isUnauthorized());
     }
@@ -127,9 +139,37 @@ public class EndpointsCompatibilityTest {
         Mockito.when(tokenSigner.sign(Mockito.eq("testuser"), Mockito.eq(groups), Mockito.anyLong()))
             .thenReturn("test-jwt-token");
 
-        mockMvc.perform(get("/login")
+        mockMvc.perform(get("/api/login")
                 .header("Authorization", "Bearer valid-api-key"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.token").exists());
+    }
+
+    @Test
+    public void testLoginEndpointWithXApiKeyHeader() throws Exception {
+        ApiKey apiKey = new ApiKey();
+        apiKey.setUserId("testuser");
+        apiKey.setKeyValue("valid-api-key");
+        apiKey.setName("Test Key");
+        Mockito.when(apiKeyService.validateApiKey("valid-api-key")).thenReturn(Optional.of(apiKey));
+
+        List<String> groups = Arrays.asList("group1", "group2");
+        Mockito.when(userService.getUserGroups("testuser")).thenReturn(groups);
+        Mockito.when(tokenSigner.sign(Mockito.eq("testuser"), Mockito.eq(groups), Mockito.anyLong()))
+            .thenReturn("test-jwt-token");
+
+        mockMvc.perform(get("/api/login")
+                .header("X-API-KEY", "valid-api-key"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.token").value("test-jwt-token"));
+    }
+
+    @Test
+    public void testOAuth2LoginErrorPageIsServedByWebChain() throws Exception {
+        // /login?error is the OAuth2 login failure redirect; the stateless API chain must not answer it with 401
+        mockMvc.perform(get("/login").param("error", ""))
+            .andExpect(status().isOk())
+            .andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_HTML))
+            .andExpect(content().string(containsString("Login with OAuth 2.0")));
     }
 }

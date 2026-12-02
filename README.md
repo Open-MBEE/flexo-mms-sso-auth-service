@@ -136,12 +136,38 @@ flexo:
 - `jwt_user_id_field`: Field to use as the username in issued JWTs (Typically the same as sso_user_id_field)
 - `group_claims_field`: Field containing user groups/roles
 
+### Groups from LDAP (alternative to the IdP group claim)
+
+Set `group_source: ldap` (`FLEXO_GROUP_SOURCE=ldap`) to take JWT groups from LDAP instead of `group_claims_field`, as flexo-mms-auth-service does. Users still log in through the configured SSO; then:
+
+1. The service lists layer1's existing groups (`GET {layer1_url}/groups` with a short-lived `super_admins` service token) and keeps those whose id starts with `group_namespace`, e.g. `ldap/group/eng`.
+2. It searches LDAP with `group_search_filter`, filled with the user's DN (`user_dn_pattern` + `,` + `base`) and the candidate groups (`cn=eng)(cn=...`).
+3. The user's matching groups go into the JWT as `ldap/group/eng`, so they line up with the layer1 groups and their policies.
+
+```yaml
+flexo:
+  sso-auth-service:
+    group_source: ldap
+    ldap:
+      url: ldaps://ldap.example.org:636
+      base: dc=example,dc=org
+      user_dn_pattern: "uid=%s,ou=users"   # %s = the user id from sso_user_id_field
+      bind_dn: cn=reader,dc=example,dc=org # service account used for the search; blank = anonymous bind
+      bind_password: ...
+      group_search_filter: "(&(objectclass=group)(uniqueMember=%s)(|(%s)))"
+      group_attribute: cn
+      group_namespace: ldap/group/
+      layer1_url: http://layer1-service:8080
+```
+
+Groups are looked up at login, on every refresh, at token exchange and at API-key login, and stored on the user record. If layer1 or LDAP can't be reached, no token is issued (`503 temporarily_unavailable`), so memberships removed in LDAP are never reissued; a failed refresh leaves the refresh token usable for a retry. Group names match layer1's spelling even if LDAP's `cn` differs in case. Leave `bind_dn` and `bind_password` blank to search with an anonymous bind if the directory allows it; setting `bind_dn` without a password is rejected. Groups are only created in layer1 by its admins, so automatic provisioning is turned off in this mode. If layer1 has no groups in the namespace, the user gets no groups. Layer1's group list is cached for `layer1_groups_cache_ttl` milliseconds (60 seconds by default).
+
 ## API Endpoints
 
 ### Authentication Endpoints
 
 - `GET /login`: Initiates OIDC authentication flow
-- `GET /login?apiKey={key}`: Authenticates using an API key
+- `GET /api/login`: Exchanges an API key (`Authorization: Bearer <api-key>` or `X-API-KEY` header) for a JWT
 - `GET /check`: Validates the current authentication
 - `GET /api/userinfo`: Returns information about the current user
 
@@ -192,6 +218,31 @@ A user in IdP group `flexo-acme-admin` gets org `acme` created (if absent) with 
 ### RS256 / JWKS Signing
 
 Set `jwt.algorithm: RS256` (and provide `jwt.rsa.private_key` as PKCS#8 PEM) to sign tokens asymmetrically. The public key is served at `/.well-known/jwks.json` for layer1 to verify against, removing the need for a shared HMAC secret. Default remains HS256 for backward compatibility.
+
+### MCP OAuth (Authorization Server)
+
+The service acts as an OAuth 2.1 authorization server for [MCP](https://modelcontextprotocol.io) clients, so each user signs in with the configured SSO and the MCP client receives a layer1-compatible JWT (same `iss`, `username` and `groups` claims as `/api/login`). The MCP server forwards that token to layer1 unchanged.
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /.well-known/oauth-authorization-server` (also `/.well-known/openid-configuration`) | RFC 8414 metadata |
+| `GET /oauth/authorize` | Authorization code + PKCE (S256 only); logs in via SSO, then shows a consent page unless the client is `trusted` |
+| `POST /token` `grant_type=authorization_code` | Redeems a code for an access token and a rotating refresh token |
+| `POST /token` `grant_type=refresh_token` | Rotates the refresh token; OAuth chains may only be refreshed by the client they were issued to |
+| `POST /oauth/revoke` | RFC 7009 revocation of a refresh token (revokes its whole chain) |
+| `POST /oauth/register` | RFC 7591 dynamic client registration (when `dcr.enabled`) |
+
+Access tokens carry `aud: [<jwt.audience>, <MCP resource>]` and a `client_id` claim; layer1 accepts them because its audience is included. Use RS256 so the MCP server and layer1 can verify tokens via `/.well-known/jwks.json` without sharing a secret.
+
+Configuration (`flexo.sso-auth-service.oauth.*`, see `application.yml`):
+
+- `issuer` / `FLEXO_OAUTH_ISSUER`: public URL of this service including the context path, e.g. `https://example.org/sso`.
+- `resources` / `FLEXO_OAUTH_RESOURCES`: comma-separated MCP server URLs (RFC 8707 `resource`) tokens may be issued for, e.g. `https://example.org/mcp`.
+- `clients`: known clients with `client_id`, optional `client_secret` (Spring Security encoded, e.g. `{bcrypt}...`), `name`, `redirect_uris` (exact match; loopback `http` URIs may use any port) and `trusted` (skip consent). Via environment: `FLEXO_SSOAUTHSERVICE_OAUTH_CLIENTS_0_CLIENTID`, `..._CLIENTS_0_REDIRECTURIS`, etc.
+- `cimd.enabled` / `FLEXO_OAUTH_CIMD_ENABLED`: accept [Client ID Metadata Documents](https://datatracker.ietf.org/doc/draft-ietf-oauth-client-id-metadata-document/) (an `https` URL as `client_id`). Documents are fetched without redirects, size- and time-limited, cached, and rejected if the host resolves to a private address. `cimd.allowed_hosts` optionally restricts which hosts may serve them. Such clients are public and always see the consent page.
+- `dcr.enabled` / `FLEXO_OAUTH_DCR_ENABLED`: accept [dynamic client registration](https://datatracker.ietf.org/doc/html/rfc7591) for clients that cannot be configured ahead of time. Clients may be public (`token_endpoint_auth_method: none`, PKCE only) or confidential (a generated `client_secret` is returned once and stored encoded); RFC 7591 defaults to `client_secret_basic` when the method is omitted. Registered clients always see the consent page. `dcr.initial_access_token` requires `Authorization: Bearer <token>` to register, `dcr.allowed_redirect_hosts` restricts `https` redirect hosts (loopback and private-use schemes are always allowed), and `dcr.max_clients` caps stored registrations.
+- `access_duration`, `refresh_duration`, `refresh_absolute_duration`, `code_duration`: lifetimes in milliseconds.
+
 
 ## Advanced Configuration
 
