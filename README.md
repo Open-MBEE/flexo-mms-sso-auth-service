@@ -167,7 +167,7 @@ Groups are looked up at login, on every refresh, at token exchange and at API-ke
 ### Authentication Endpoints
 
 - `GET /login`: Initiates OIDC authentication flow
-- `GET /login?apiKey={key}`: Authenticates using an API key
+- `GET /api/login`: Exchanges an API key (`Authorization: Bearer <api-key>` or `X-API-KEY` header) for a JWT
 - `GET /check`: Validates the current authentication
 - `GET /api/userinfo`: Returns information about the current user
 
@@ -221,7 +221,7 @@ Set `jwt.algorithm: RS256` (and provide `jwt.rsa.private_key` as PKCS#8 PEM) to 
 
 ### MCP OAuth (Authorization Server)
 
-The service acts as an OAuth 2.1 authorization server for [MCP](https://modelcontextprotocol.io) clients, so each user signs in with the configured SSO and the MCP client receives a layer1-compatible JWT (same `iss`, `username` and `groups` claims as `/login`). The MCP server forwards that token to layer1 unchanged.
+The service acts as an OAuth 2.1 authorization server for [MCP](https://modelcontextprotocol.io) clients, so each user signs in with the configured SSO and the MCP client receives a layer1-compatible JWT (same `iss`, `username` and `groups` claims as `/api/login`). The MCP server forwards that token to layer1 unchanged.
 
 | Endpoint | Purpose |
 |---|---|

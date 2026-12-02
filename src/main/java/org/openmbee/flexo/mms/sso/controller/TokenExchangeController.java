@@ -88,7 +88,7 @@ public class TokenExchangeController {
     @Value("${flexo.sso-auth-service.group_claims_field:groups}")
     private String groupClaimsField;
 
-    /** Access-token TTL for /token issuance; deliberately shorter than the legacy /login jwt.duration. */
+    /** Access-token TTL for /token issuance; deliberately shorter than the legacy /api/login jwt.duration. */
     @Value("${jwt.access_duration:3600000}")
     private long accessDurationMs;
 
