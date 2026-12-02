@@ -38,7 +38,7 @@ public class ApiKeyAuthController {
         this.provisioningService = provisioningService;
     }
 
-    @GetMapping("/login")
+    @GetMapping("/api/login")
     public Map<String, String> login(@RequestHeader(value="Authorization", required=false) String authHeader,
                                    @RequestHeader(value="X-API-KEY", required=false) String xApiKey) {
         // Extract API key from Authorization header if present
