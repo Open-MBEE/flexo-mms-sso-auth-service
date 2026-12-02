@@ -152,7 +152,7 @@ flexo:
       url: ldaps://ldap.example.org:636
       base: dc=example,dc=org
       user_dn_pattern: "uid=%s,ou=users"   # %s = the user id from sso_user_id_field
-      bind_dn: cn=reader,dc=example,dc=org # service account used for the search
+      bind_dn: cn=reader,dc=example,dc=org # service account used for the search; blank = anonymous bind
       bind_password: ...
       group_search_filter: "(&(objectclass=group)(uniqueMember=%s)(|(%s)))"
       group_attribute: cn
@@ -160,7 +160,7 @@ flexo:
       layer1_url: http://layer1-service:8080
 ```
 
-Groups are looked up at login, on every refresh, at token exchange and at API-key login, and stored on the user record. If layer1 or LDAP can't be reached, no token is issued (`503 temporarily_unavailable`), so memberships removed in LDAP are never reissued; a failed refresh leaves the refresh token usable for a retry. Group names match layer1's spelling even if LDAP's `cn` differs in case. Groups are only created in layer1 by its admins, so automatic provisioning is turned off in this mode. If layer1 has no groups in the namespace, the user gets no groups. Layer1's group list is cached for `layer1_groups_cache_ttl` milliseconds (60 seconds by default).
+Groups are looked up at login, on every refresh, at token exchange and at API-key login, and stored on the user record. If layer1 or LDAP can't be reached, no token is issued (`503 temporarily_unavailable`), so memberships removed in LDAP are never reissued; a failed refresh leaves the refresh token usable for a retry. Group names match layer1's spelling even if LDAP's `cn` differs in case. Leave `bind_dn` and `bind_password` blank to search with an anonymous bind if the directory allows it; setting `bind_dn` without a password is rejected. Groups are only created in layer1 by its admins, so automatic provisioning is turned off in this mode. If layer1 has no groups in the namespace, the user gets no groups. Layer1's group list is cached for `layer1_groups_cache_ttl` milliseconds (60 seconds by default).
 
 ## API Endpoints
 
