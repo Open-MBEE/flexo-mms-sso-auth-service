@@ -18,6 +18,15 @@ public class UserIdExtractor {
     
     @Value("${flexo.sso-auth-service.jwt_user_id_field:sub}")
     private String jwtUserIdField;
+
+    @Value("${flexo.sso-auth-service.group_source:idp}")
+    private String groupSource;
+
+    @Value("${flexo.sso-auth-service.ldap.user_namespace:}")
+    private String ldapUserNamespace;
+
+    @Value("${jwt.domain:http://localhost:8080}")
+    private String jwtIssuer;
     
     /**
      * Extract userId from an Authentication object
@@ -75,7 +84,7 @@ public class UserIdExtractor {
         
         // Try to extract from configured field
         if (jwtUserIdField != null && !jwtUserIdField.equals("null") && jwt.hasClaim(jwtUserIdField)) {
-            return jwt.getClaimAsString(jwtUserIdField);
+            return stripLdapUserNamespace(jwt, jwt.getClaimAsString(jwtUserIdField));
         }
         
         // Fallbacks in priority order
@@ -88,5 +97,17 @@ public class UserIdExtractor {
         }
         
         return "unknown";
+    }
+
+    /** Our own LDAP-mode tokens carry the namespaced username; records and LDAP use the bare user id. */
+    private String stripLdapUserNamespace(Jwt jwt, String userId) {
+        if (userId != null && "ldap".equalsIgnoreCase(groupSource)
+                && ldapUserNamespace != null && !ldapUserNamespace.isEmpty()
+                && "username".equals(jwtUserIdField)
+                && jwt.getIssuer() != null && jwtIssuer.equals(jwt.getIssuer().toString())
+                && userId.startsWith(ldapUserNamespace)) {
+            return userId.substring(ldapUserNamespace.length());
+        }
+        return userId;
     }
 }
