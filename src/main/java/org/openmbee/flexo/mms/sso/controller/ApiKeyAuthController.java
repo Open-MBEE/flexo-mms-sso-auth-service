@@ -1,5 +1,7 @@
 package org.openmbee.flexo.mms.sso.controller;
 
+import org.springframework.web.server.ResponseStatusException;
+import org.openmbee.flexo.mms.sso.oauth.OAuthException;
 import org.openmbee.flexo.mms.sso.entity.ApiKey;
 import org.openmbee.flexo.mms.sso.exception.UnauthorizedException;
 import org.openmbee.flexo.mms.sso.service.ApiKeyService;
@@ -36,7 +38,7 @@ public class ApiKeyAuthController {
         this.provisioningService = provisioningService;
     }
 
-    @GetMapping("/login")
+    @GetMapping("/api/login")
     public Map<String, String> login(@RequestHeader(value="Authorization", required=false) String authHeader,
                                    @RequestHeader(value="X-API-KEY", required=false) String xApiKey) {
         // Extract API key from Authorization header if present
@@ -56,13 +58,18 @@ public class ApiKeyAuthController {
                 String username = key.getUserId(); // Using userId as username consistently
 
                 // Get user groups from SSO claims
-                List<String> availableGroups = userService.getUserGroups(username);
+                List<String> availableGroups;
+                try {
+                    availableGroups = userService.getUserGroups(username);
+                } catch (OAuthException e) {
+                    throw new ResponseStatusException(e.getStatus(), e.getMessage());
+                }
 
                 // Ensure layer1 orgs/groups/policies exist for org-encoding groups (no-op if disabled)
                 provisioningService.provisionForGroups(availableGroups);
 
                 // Generate JWT token with username
-                String token = tokenSigner.sign(username, availableGroups, jwtDurationMilliseconds);
+                String token = tokenSigner.sign(userService.jwtUsername(username), availableGroups, jwtDurationMilliseconds);
 
                 // Return in same format as flexo-mms-auth-service
                 return Collections.singletonMap("token", token);

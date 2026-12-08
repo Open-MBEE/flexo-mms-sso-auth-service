@@ -39,6 +39,9 @@ class UserServiceTest {
     @Mock
     private UserIdExtractor userIdExtractor;
 
+    @Mock
+    private LdapGroupService ldapGroupService;
+
     @InjectMocks
     private UserService userService;
     
@@ -306,5 +309,55 @@ class UserServiceTest {
         assertEquals(name, result.get("name"));
         assertEquals(email, result.get("email"));
         assertEquals(groups, result.get("groups"));
+    }
+
+    @Test
+    void getUserGroups_ldapSource_storesAndReturnsLdapGroups() {
+        ReflectionTestUtils.setField(userService, "groupSource", "ldap");
+        when(userRepository.findByUserId("testuser")).thenReturn(Optional.of(testUser));
+        when(ldapGroupService.lookupGroups("testuser")).thenReturn(List.of("ldap/group/eng"));
+
+        assertEquals(List.of("ldap/group/eng"), userService.getUserGroups("testuser"));
+        assertEquals(List.of("ldap/group/eng"), testUser.getGroups());
+        verify(userRepository).save(testUser);
+    }
+
+    @Test
+    void getUserGroups_ldapSourceUnavailable_failsInsteadOfReusingStoredGroups() {
+        ReflectionTestUtils.setField(userService, "groupSource", "ldap");
+        when(ldapGroupService.lookupGroups("testuser")).thenThrow(new IllegalStateException("down"));
+
+        assertThrows(org.openmbee.flexo.mms.sso.oauth.OAuthException.class, () -> userService.getUserGroups("testuser"));
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void syncOidcUser_ldapSource_ignoresIdpGroupClaim() {
+        ReflectionTestUtils.setField(userService, "groupSource", "ldap");
+        Map<String, Object> claims = Map.of("sub", "testuser", "groups", List.of("idp-group"));
+        OidcUser oidcUser = new DefaultOidcUser(Collections.emptyList(),
+                new OidcIdToken("token", Instant.now(), Instant.now().plusSeconds(3600), claims));
+        when(userRepository.findByUserId("testuser")).thenReturn(Optional.of(testUser));
+        when(userRepository.save(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(ldapGroupService.lookupGroups("testuser")).thenReturn(List.of());
+
+        User user = userService.syncOidcUser(oidcUser);
+
+        assertEquals(List.of(), user.getGroups());
+    }
+
+    @Test
+    void jwtUsername_ldapSourceWithNamespace_prefixesUserId() {
+        ReflectionTestUtils.setField(userService, "groupSource", "ldap");
+        ReflectionTestUtils.setField(userService, "ldapUserNamespace", "jpl-ldap/user/");
+
+        assertEquals("jpl-ldap/user/testuser", userService.jwtUsername("testuser"));
+    }
+
+    @Test
+    void jwtUsername_idpSource_ignoresLdapNamespace() {
+        ReflectionTestUtils.setField(userService, "ldapUserNamespace", "jpl-ldap/user/");
+
+        assertEquals("testuser", userService.jwtUsername("testuser"));
     }
 }

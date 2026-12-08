@@ -2,10 +2,14 @@ package org.openmbee.flexo.mms.sso.service;
 
 import org.openmbee.flexo.mms.sso.entity.ApiKey;
 import org.openmbee.flexo.mms.sso.entity.User;
+import org.openmbee.flexo.mms.sso.oauth.OAuthException;
 import org.openmbee.flexo.mms.sso.repository.UserRepository;
 import org.openmbee.flexo.mms.sso.util.UserIdExtractor;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
@@ -22,18 +26,41 @@ import java.util.Optional;
 @Service
 public class UserService {
 
+    private static final Logger log = LoggerFactory.getLogger(UserService.class);
+
     private final ApiKeyService apiKeyService;
     private final UserRepository userRepository;
     private final UserIdExtractor userIdExtractor;
 
+    private final LdapGroupService ldapGroupService;
+
     @Value("${flexo.sso-auth-service.group_claims_field:groups}")
     private String groupClaimsField;
 
+    /** "idp" takes groups from the IdP claim; "ldap" from LDAP membership in groups that exist in layer1. */
+    @Value("${flexo.sso-auth-service.group_source:idp}")
+    private String groupSource;
+
+    /** Prefix of the JWT username in LDAP mode, e.g. "ldap/user/"; the bare user id is still used for LDAP. */
+    @Value("${flexo.sso-auth-service.ldap.user_namespace:}")
+    private String ldapUserNamespace;
+
     @Autowired
-    public UserService(ApiKeyService apiKeyService, UserRepository userRepository, UserIdExtractor userIdExtractor) {
+    public UserService(ApiKeyService apiKeyService, UserRepository userRepository, UserIdExtractor userIdExtractor,
+                       LdapGroupService ldapGroupService) {
         this.apiKeyService = apiKeyService;
         this.userRepository = userRepository;
         this.userIdExtractor = userIdExtractor;
+        this.ldapGroupService = ldapGroupService;
+    }
+
+    public boolean usesLdapGroups() {
+        return "ldap".equalsIgnoreCase(groupSource);
+    }
+
+    /** The "username" claim for a user's tokens. */
+    public String jwtUsername(String userId) {
+        return usesLdapGroups() && ldapUserNamespace != null ? ldapUserNamespace + userId : userId;
     }
 
     @Transactional
@@ -53,15 +80,16 @@ public class UserService {
             email = oidcUser.getEmail();
             claims = oidcUser.getClaims();
             
-            // Get groups from claims if available
-            if (claims.containsKey(groupClaimsField) && claims.get(groupClaimsField) instanceof List) {
+            if (usesLdapGroups()) {
+                groups = getStoredGroups(userId);
+            } else if (claims.containsKey(groupClaimsField) && claims.get(groupClaimsField) instanceof List) {
                 @SuppressWarnings("unchecked")
                 List<String> claimsGroups = (List<String>) claims.get(groupClaimsField);
                 groups = new ArrayList<>(claimsGroups);
             }
-            
-            // Store or update user information in database
-            saveOrUpdateUser(userId, name, email, groups);
+
+            // in ldap mode groups are only written by an LDAP lookup
+            saveOrUpdateUser(userId, name, email, usesLdapGroups() ? null : groups);
         } else {
             userId = authentication.getName();
             name = userId;
@@ -95,13 +123,53 @@ public class UserService {
     }
     
     /**
+     * Persist the logged-in SSO user (name, email, groups from claims) and return the stored record.
+     */
+    /** Not transactional: an LDAP lookup must not hold a database transaction open. */
+    public User syncOidcUser(OidcUser oidcUser) {
+        String userId = userIdExtractor.extractUserIdFromOidcUser(oidcUser);
+        if (usesLdapGroups()) {
+            List<String> ldapGroups = lookupLdapGroups(userId);
+            User user = saveOrUpdateUser(userId, oidcUser.getFullName(), oidcUser.getEmail(), null);
+            user.setGroups(ldapGroups);
+            return userRepository.save(user);
+        }
+        List<String> groups = new ArrayList<>();
+        Object claimGroups = oidcUser.getClaims().get(groupClaimsField);
+        if (claimGroups instanceof List<?> list) {
+            list.forEach(g -> groups.add(String.valueOf(g)));
+        }
+        User user = saveOrUpdateUser(userId, oidcUser.getFullName(), oidcUser.getEmail(), groups);
+        // the claim is authoritative when present, so an emptied group list clears stored groups
+        if (claimGroups instanceof List<?> && groups.isEmpty() && user.getGroups() != null && !user.getGroups().isEmpty()) {
+            user.setGroups(new ArrayList<>());
+            user = userRepository.save(user);
+        }
+        return user;
+    }
+
+    /**
+     * Groups stored for a user, without falling back to the current request's SSO session.
+     */
+    @Transactional(readOnly = true)
+    public List<String> getStoredGroups(String userId) {
+        return userRepository.findByUserId(userId)
+                .map(User::getGroups)
+                .map(groups -> (List<String>) new ArrayList<>(groups))
+                .orElseGet(ArrayList::new);
+    }
+
+    /**
      * Get user groups from database or SSO claims if not in database
      * 
      * @param username The username of the user
      * @return A list of group identifiers
      */
-    @Transactional(readOnly = true)
+    /** Not transactional: an LDAP lookup must not hold a database transaction open. */
     public List<String> getUserGroups(String username) {
+        if (usesLdapGroups()) {
+            return currentLdapGroups(username);
+        }
         // First, check the database for the user and their groups
         Optional<User> userOpt = userRepository.findByUserId(username);
         if (userOpt.isPresent()) {
@@ -183,5 +251,28 @@ public class UserService {
         }
         
         return userRepository.save(user);
+    }
+
+    /**
+     * Looks up the user's LDAP groups and stores them on an existing user record. Fails rather than
+     * reusing stored groups, so memberships revoked in LDAP are never reissued.
+     */
+    private List<String> currentLdapGroups(String userId) {
+        List<String> groups = lookupLdapGroups(userId);
+        userRepository.findByUserId(userId).ifPresent(u -> {
+            u.setGroups(new ArrayList<>(groups));
+            userRepository.save(u);
+        });
+        return groups;
+    }
+
+    private List<String> lookupLdapGroups(String userId) {
+        try {
+            return new ArrayList<>(ldapGroupService.lookupGroups(userId));
+        } catch (RuntimeException e) {
+            log.warn("LDAP group lookup failed for user '{}': {}", userId, e.getMessage());
+            throw new OAuthException(HttpStatus.SERVICE_UNAVAILABLE, "temporarily_unavailable",
+                    "group lookup is unavailable");
+        }
     }
 }
