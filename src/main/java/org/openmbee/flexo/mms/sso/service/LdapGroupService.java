@@ -122,7 +122,8 @@ public class LdapGroupService {
                 }
             }
         } catch (NamingException e) {
-            throw new IllegalStateException("LDAP group search failed: " + e.getMessage(), e);
+            // toString includes the root cause, e.g. a TLS or connect failure behind "host:636"
+            throw new IllegalStateException("LDAP group search failed: " + e, e);
         } finally {
             if (context != null) {
                 try {

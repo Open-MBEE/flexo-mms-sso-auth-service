@@ -139,7 +139,8 @@ class LdapGroupServiceTest {
     @Test
     void unreachableLdapThrows() {
         properties.setUrl("ldap://127.0.0.1:1");
-        assertThrows(IllegalStateException.class, () -> service.lookupGroups("alice"));
+        IllegalStateException e = assertThrows(IllegalStateException.class, () -> service.lookupGroups("alice"));
+        assertTrue(e.getMessage().contains("Root exception is java.net.ConnectException"), e.getMessage());
     }
 
     @Test
