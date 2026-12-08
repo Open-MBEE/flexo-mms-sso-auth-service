@@ -270,10 +270,11 @@ public class TokenExchangeController {
         RefreshToken chain = refreshToken.entity();
         boolean oauthChain = chain.getClientId() != null;
         long durationMs = oauthChain ? oauthProperties.getAccessDuration() : accessDurationMs;
+        String username = userService.jwtUsername(userId);
         String accessToken = oauthChain
-                ? tokenSigner.sign(userId, groups, durationMs,
+                ? tokenSigner.sign(username, groups, durationMs,
                         chain.getResource() != null ? List.of(chain.getResource()) : List.of(), chain.getClientId())
-                : tokenSigner.sign(userId, groups, durationMs);
+                : tokenSigner.sign(username, groups, durationMs);
 
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("access_token", accessToken);

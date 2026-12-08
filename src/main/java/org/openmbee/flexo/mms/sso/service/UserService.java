@@ -41,6 +41,10 @@ public class UserService {
     @Value("${flexo.sso-auth-service.group_source:idp}")
     private String groupSource;
 
+    /** Prefix of the JWT username in LDAP mode, e.g. "ldap/user/"; the bare user id is still used for LDAP. */
+    @Value("${flexo.sso-auth-service.ldap.user_namespace:}")
+    private String ldapUserNamespace;
+
     @Autowired
     public UserService(ApiKeyService apiKeyService, UserRepository userRepository, UserIdExtractor userIdExtractor,
                        LdapGroupService ldapGroupService) {
@@ -52,6 +56,11 @@ public class UserService {
 
     public boolean usesLdapGroups() {
         return "ldap".equalsIgnoreCase(groupSource);
+    }
+
+    /** The "username" claim for a user's tokens. */
+    public String jwtUsername(String userId) {
+        return usesLdapGroups() && ldapUserNamespace != null ? ldapUserNamespace + userId : userId;
     }
 
     @Transactional

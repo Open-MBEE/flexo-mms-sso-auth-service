@@ -143,6 +143,7 @@ Set `group_source: ldap` (`FLEXO_GROUP_SOURCE=ldap`) to take JWT groups from LDA
 1. The service lists layer1's existing groups (`GET {layer1_url}/groups` with a short-lived `super_admins` service token) and keeps those whose id starts with `group_namespace`, e.g. `ldap/group/eng`.
 2. It searches LDAP with `group_search_filter`, filled with the user's DN (`user_dn_pattern` + `,` + `base`) and the candidate groups (`cn=eng)(cn=...`).
 3. The user's matching groups go into the JWT as `ldap/group/eng`, so they line up with the layer1 groups and their policies.
+4. If `user_namespace` is set, the JWT `username` is that prefix plus the user id (e.g. `ldap/user/alice`), like flexo-mms-auth-service's `userNamespace`. LDAP lookups still use the bare user id.
 
 ```yaml
 flexo:
@@ -152,6 +153,7 @@ flexo:
       url: ldaps://ldap.example.org:636
       base: dc=example,dc=org
       user_dn_pattern: "uid=%s,ou=users"   # %s = the user id from sso_user_id_field
+      user_namespace: ldap/user/           # optional prefix of the JWT username: ldap/user/<user id>
       bind_dn: cn=reader,dc=example,dc=org # service account used for the search; blank = anonymous bind
       bind_password: ...
       group_search_filter: "(&(objectclass=group)(uniqueMember=%s)(|(%s)))"
