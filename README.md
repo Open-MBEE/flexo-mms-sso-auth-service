@@ -100,6 +100,7 @@ docker run -p 8080:8080 \
   -e SPRING_DATASOURCE_URL=jdbc:postgresql://db:5432/sso_db \
   -e SPRING_DATASOURCE_USERNAME=postgres \
   -e SPRING_DATASOURCE_PASSWORD=password \
+  -e JWT_SECRET=same-secret-as-layer1 \
   -e SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_OIDC_CLIENT_ID=your-client-id \
   -e SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_OIDC_CLIENT_SECRET=your-client-secret \
   -e SPRING_SECURITY_OAUTH2_CLIENT_PROVIDER_OIDC_ISSUER_URI=https://your-identity-provider/ \
@@ -217,9 +218,17 @@ flexo:
 
 A user in IdP group `flexo-acme-admin` gets org `acme` created (if absent) with an `AdminOrg`-tier policy bound to that group. Existing resources are never overwritten (`If-None-Match: *`). Role tiers map to layer1 roles via `provisioning.role_map`.
 
-### RS256 / JWKS Signing
+### Token Signing
 
-Set `jwt.algorithm: RS256` (and provide `jwt.rsa.private_key` as PKCS#8 PEM) to sign tokens asymmetrically. The public key is served at `/.well-known/jwks.json` for layer1 to verify against, removing the need for a shared HMAC secret. Default remains HS256 for backward compatibility.
+One key signs every JWT: the tokens this service issues (`/api/login`, `POST /token`, OAuth) and the short-lived `super_admins` tokens it uses to call layer1 for provisioning and LDAP group lookup. Layer1 must verify with the same key.
+
+| Setting | Environment | Purpose |
+|---|---|---|
+| `jwt.algorithm` | `JWT_ALGORITHM` | `HS256` (default) or `RS256` |
+| `jwt.secret` | `JWT_SECRET` | HS256 shared secret; set layer1's `JWT_SECRET` (and the MCP server's, if it verifies with a secret) to the same value |
+| `jwt.rsa.private_key` | `JWT_RSA_PRIVATE_KEY` | RS256 PKCS#8 PEM private key |
+
+With RS256 the public key is served at `/.well-known/jwks.json` for layer1 and the MCP server to verify against, so no verifier holds a key that can sign tokens. Without `jwt.rsa.private_key`, an ephemeral key is generated at startup (tokens do not survive restarts or work across replicas).
 
 ### MCP OAuth (Authorization Server)
 
