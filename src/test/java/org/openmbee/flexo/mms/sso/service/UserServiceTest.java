@@ -345,4 +345,19 @@ class UserServiceTest {
 
         assertEquals(List.of(), user.getGroups());
     }
+
+    @Test
+    void jwtUsername_ldapSourceWithNamespace_prefixesUserId() {
+        ReflectionTestUtils.setField(userService, "groupSource", "ldap");
+        ReflectionTestUtils.setField(userService, "ldapUserNamespace", "jpl-ldap/user/");
+
+        assertEquals("jpl-ldap/user/testuser", userService.jwtUsername("testuser"));
+    }
+
+    @Test
+    void jwtUsername_idpSource_ignoresLdapNamespace() {
+        ReflectionTestUtils.setField(userService, "ldapUserNamespace", "jpl-ldap/user/");
+
+        assertEquals("testuser", userService.jwtUsername("testuser"));
+    }
 }

@@ -54,6 +54,8 @@ flexo:
       base: ${FLEXO_LDAP_BASE:}
       # %s is the escaped user id; ",{base}" is appended
       user_dn_pattern: "${FLEXO_LDAP_USER_DN_PATTERN:uid=%s,ou=users}"
+      # prefix of the JWT username, e.g. "ldap/user/" (empty keeps the bare user id)
+      user_namespace: ${FLEXO_LDAP_USER_NAMESPACE:}
       # service account for the group search (simple bind); leave bind_dn blank to bind anonymously
       bind_dn: ${FLEXO_LDAP_BIND_DN:}
       bind_password: ${FLEXO_LDAP_BIND_PASSWORD:}

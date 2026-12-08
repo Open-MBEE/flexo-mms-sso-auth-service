@@ -69,7 +69,7 @@ public class ApiKeyAuthController {
                 provisioningService.provisionForGroups(availableGroups);
 
                 // Generate JWT token with username
-                String token = tokenSigner.sign(username, availableGroups, jwtDurationMilliseconds);
+                String token = tokenSigner.sign(userService.jwtUsername(username), availableGroups, jwtDurationMilliseconds);
 
                 // Return in same format as flexo-mms-auth-service
                 return Collections.singletonMap("token", token);

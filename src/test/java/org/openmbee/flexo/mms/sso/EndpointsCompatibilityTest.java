@@ -1,5 +1,6 @@
 package org.openmbee.flexo.mms.sso;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -76,6 +77,11 @@ public class EndpointsCompatibilityTest {
 
     @MockBean
     private ClientRegistrationService clientRegistrationService;
+
+    @BeforeEach
+    void usernameIsUserId() {
+        Mockito.when(userService.jwtUsername(Mockito.anyString())).thenAnswer(i -> i.getArgument(0));
+    }
 
     @Test
     public void testIndexEndpoint() throws Exception {
