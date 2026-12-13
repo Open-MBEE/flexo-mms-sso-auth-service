@@ -29,6 +29,8 @@ public class LdapGroupProperties {
     private String superAdminsGroupId = "super_admins";
     private long layer1GroupsCacheTtl = 60000;
     private long timeout = 5000;
+    /** Accept any ldaps:// certificate and hostname. Insecure: for troubleshooting only. */
+    private boolean insecureSkipTlsVerify = false;
 
     public String getUrl() { return url; }
     public void setUrl(String url) { this.url = url; }
@@ -56,4 +58,6 @@ public class LdapGroupProperties {
     public void setLayer1GroupsCacheTtl(long layer1GroupsCacheTtl) { this.layer1GroupsCacheTtl = layer1GroupsCacheTtl; }
     public long getTimeout() { return timeout; }
     public void setTimeout(long timeout) { this.timeout = timeout; }
+    public boolean isInsecureSkipTlsVerify() { return insecureSkipTlsVerify; }
+    public void setInsecureSkipTlsVerify(boolean insecureSkipTlsVerify) { this.insecureSkipTlsVerify = insecureSkipTlsVerify; }
 }

@@ -65,6 +65,10 @@ public class LdapGroupService {
         this.httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofMillis(properties.getTimeout()))
                 .build();
+        if (properties.isInsecureSkipTlsVerify()) {
+            log.warn("LDAP TLS certificate and hostname verification is DISABLED (ldap.insecure_skip_tls_verify); "
+                    + "anyone on the network path can impersonate the LDAP server and change users' groups");
+        }
     }
 
     /**
@@ -202,6 +206,9 @@ public class LdapGroupService {
         env.put(Context.REFERRAL, "ignore");
         env.put("com.sun.jndi.ldap.connect.timeout", String.valueOf(properties.getTimeout()));
         env.put("com.sun.jndi.ldap.read.timeout", String.valueOf(properties.getTimeout()));
+        if (properties.isInsecureSkipTlsVerify()) {
+            env.put("java.naming.ldap.factory.socket", InsecureLdapSocketFactory.class.getName());
+        }
         // a blank bind_dn binds anonymously
         if (!properties.getBindDn().isBlank()) {
             env.put(Context.SECURITY_AUTHENTICATION, "simple");

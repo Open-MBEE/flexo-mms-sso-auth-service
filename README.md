@@ -165,6 +165,8 @@ flexo:
 
 Groups are looked up at login, on every refresh, at token exchange and at API-key login, and stored on the user record. If layer1 or LDAP can't be reached, no token is issued (`503 temporarily_unavailable`), so memberships removed in LDAP are never reissued; a failed refresh leaves the refresh token usable for a retry. Group names match layer1's spelling even if LDAP's `cn` differs in case. Leave `bind_dn` and `bind_password` blank to search with an anonymous bind if the directory allows it; setting `bind_dn` without a password is rejected. Groups are only created in layer1 by its admins, so automatic provisioning is turned off in this mode. If layer1 has no groups in the namespace, the user gets no groups. Layer1's group list is cached for `layer1_groups_cache_ttl` milliseconds (60 seconds by default).
 
+For `ldaps://`, the JVM must trust the LDAP server's certificate; add its CA to the truststore (e.g. `JAVA_TOOL_OPTIONS=-Djavax.net.ssl.trustStore=...`). For troubleshooting only, `insecure_skip_tls_verify: true` (`FLEXO_LDAP_INSECURE_SKIP_TLS_VERIFY`) makes the LDAP connection accept any certificate and hostname, and the service logs a warning at startup. Don't leave it on: anyone on the network path could impersonate the LDAP server and change users' groups. It affects only the LDAP connection.
+
 ## API Endpoints
 
 ### Authentication Endpoints
