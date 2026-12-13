@@ -141,6 +141,12 @@ class LdapGroupServiceTest {
     }
 
     @Test
+    void plainLdapIgnoresTlsSkip() {
+        properties.setInsecureSkipTlsVerify(true);
+        assertEquals(List.of("ldap/group/eng"), service.lookupGroups("alice"));
+    }
+
+    @Test
     void cachesLayer1GroupListing() {
         service.lookupGroups("alice");
         service.lookupGroups("bob");

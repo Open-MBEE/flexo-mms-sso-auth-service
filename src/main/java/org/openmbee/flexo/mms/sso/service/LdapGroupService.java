@@ -206,7 +206,7 @@ public class LdapGroupService {
         env.put(Context.REFERRAL, "ignore");
         env.put("com.sun.jndi.ldap.connect.timeout", String.valueOf(properties.getTimeout()));
         env.put("com.sun.jndi.ldap.read.timeout", String.valueOf(properties.getTimeout()));
-        if (properties.isInsecureSkipTlsVerify()) {
+        if (properties.isInsecureSkipTlsVerify() && properties.getUrl().toLowerCase(Locale.ROOT).startsWith("ldaps:")) {
             env.put("java.naming.ldap.factory.socket", InsecureLdapSocketFactory.class.getName());
         }
         // a blank bind_dn binds anonymously
