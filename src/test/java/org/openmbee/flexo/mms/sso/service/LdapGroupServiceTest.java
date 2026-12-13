@@ -3,11 +3,17 @@ package org.openmbee.flexo.mms.sso.service;
 import com.sun.net.httpserver.HttpServer;
 import com.unboundid.ldap.listener.InMemoryDirectoryServer;
 import com.unboundid.ldap.listener.InMemoryDirectoryServerConfig;
+import com.unboundid.ldap.listener.InMemoryListenerConfig;
+import com.unboundid.ldap.listener.SelfSignedCertificateGenerator;
+import com.unboundid.util.ObjectPair;
+import com.unboundid.util.ssl.KeyStoreKeyManager;
+import com.unboundid.util.ssl.SSLUtil;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.openmbee.flexo.mms.sso.config.LdapGroupProperties;
 
+import java.io.File;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -45,6 +51,13 @@ class LdapGroupServiceTest {
     void setUp() throws Exception {
         InMemoryDirectoryServerConfig config = new InMemoryDirectoryServerConfig(BASE);
         config.setSchema(null);
+        ObjectPair<File, char[]> keyStore =
+                SelfSignedCertificateGenerator.generateTemporarySelfSignedCertificate("test", "JKS");
+        SSLUtil serverSsl = new SSLUtil(
+                new KeyStoreKeyManager(keyStore.getFirst(), keyStore.getSecond(), "JKS", null), null);
+        config.setListenerConfigs(
+                InMemoryListenerConfig.createLDAPConfig("LDAP"),
+                InMemoryListenerConfig.createLDAPSConfig("LDAPS", serverSsl.createSSLServerSocketFactory()));
         config.addAdditionalBindCredentials("cn=admin", "secret");
         ldap = new InMemoryDirectoryServer(config);
         ldap.add("dn: " + BASE, "objectClass: domain", "dc: openmbee");
@@ -82,7 +95,7 @@ class LdapGroupServiceTest {
         layer1.start();
 
         properties = new LdapGroupProperties();
-        properties.setUrl("ldap://127.0.0.1:" + ldap.getListenPort());
+        properties.setUrl("ldap://127.0.0.1:" + ldap.getListenPort("LDAP"));
         properties.setBase(BASE);
         properties.setBindDn("cn=admin");
         properties.setBindPassword("secret");
@@ -111,6 +124,20 @@ class LdapGroupServiceTest {
         assertEquals(List.of("ldap/group/eng"), service.lookupGroups("alice"));
         assertEquals(List.of("ldap/group/hr", "ldap/group/qa"), service.lookupGroups("bob"));
         assertEquals("Bearer service-token", layer1Authorization.get());
+    }
+
+    @Test
+    void ldapsRejectsUntrustedCertificateByDefault() {
+        properties.setUrl("ldaps://127.0.0.1:" + ldap.getListenPort("LDAPS"));
+        IllegalStateException e = assertThrows(IllegalStateException.class, () -> service.lookupGroups("alice"));
+        assertTrue(e.getMessage().contains("SSLHandshakeException"), e.getMessage());
+    }
+
+    @Test
+    void ldapsAcceptsUntrustedCertificateWhenVerificationSkipped() {
+        properties.setInsecureSkipTlsVerify(true);
+        properties.setUrl("ldaps://127.0.0.1:" + ldap.getListenPort("LDAPS"));
+        assertEquals(List.of("ldap/group/eng"), service.lookupGroups("alice"));
     }
 
     @Test

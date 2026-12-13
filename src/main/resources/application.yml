@@ -70,6 +70,8 @@ flexo:
       super_admins_group_id: ${FLEXO_PROVISIONING_SUPER_ADMINS_GROUP_ID:super_admins}
       layer1_groups_cache_ttl: ${FLEXO_LDAP_LAYER1_GROUPS_CACHE_TTL:60000}
       timeout: ${FLEXO_LDAP_TIMEOUT:5000}
+      # INSECURE: accept any ldaps:// certificate and hostname; for troubleshooting only
+      insecure_skip_tls_verify: ${FLEXO_LDAP_INSECURE_SKIP_TLS_VERIFY:false}
     provisioning:
       # auto-create layer1 orgs/groups/policies for org-encoding groups (create-only, never overwrites)
       enabled: ${FLEXO_PROVISIONING_ENABLED:false}
