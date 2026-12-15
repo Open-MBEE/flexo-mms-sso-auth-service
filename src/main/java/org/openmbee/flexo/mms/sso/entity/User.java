@@ -18,7 +18,7 @@ public class User {
     
     private String email;
 
-    @ElementCollection
+    @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(
         name = "user_groups",
         joinColumns = @JoinColumn(name = "user_id")
