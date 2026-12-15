@@ -2,16 +2,16 @@ package org.openmbee.flexo.mms.sso.oauth;
 
 import com.auth0.jwt.JWT;
 import com.auth0.jwt.interfaces.DecodedJWT;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.openmbee.flexo.mms.sso.config.TestSecurityConfig;
 import org.openmbee.flexo.mms.sso.service.ApiKeyService;
 import org.openmbee.flexo.mms.sso.service.LdapGroupService;
 import org.openmbee.flexo.mms.sso.service.RefreshTokenService;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
@@ -45,10 +45,10 @@ class LdapUserNamespaceTest {
     @Autowired
     private ApiKeyService apiKeyService;
 
-    @MockBean
+    @MockitoBean
     private LdapGroupService ldapGroupService;
 
-    @MockBean
+    @MockitoBean
     private JwtDecoder jwtDecoder;
 
     private final ObjectMapper mapper = new ObjectMapper();

@@ -3,8 +3,8 @@ package org.openmbee.flexo.mms.sso.oauth;
 import com.auth0.jwt.JWT;
 import com.auth0.jwt.algorithms.Algorithm;
 import com.auth0.jwt.interfaces.DecodedJWT;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
@@ -12,9 +12,9 @@ import org.openmbee.flexo.mms.sso.config.TestSecurityConfig;
 import org.openmbee.flexo.mms.sso.service.RefreshTokenService;
 import org.openmbee.flexo.mms.sso.service.TokenSigner;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpSession;
@@ -86,7 +86,7 @@ class OAuthAuthorizationFlowTest {
     @Autowired
     private RefreshTokenService refreshTokenService;
 
-    @MockBean
+    @MockitoBean
     private JwtDecoder jwtDecoder;
 
     private final ObjectMapper mapper = new ObjectMapper();
@@ -131,22 +131,22 @@ class OAuthAuthorizationFlowTest {
                 .andExpect(header().string("Cache-Control", "no-store"))
                 .andReturnJson();
 
-        DecodedJWT access = verify(tokens.get("access_token").asText());
+        DecodedJWT access = verify(tokens.get("access_token").asString());
         assertThat(access.getAudience()).containsExactly("layer1-audience", RESOURCE);
         assertThat(access.getIssuer()).isEqualTo("https://auth.test");
         assertThat(access.getClaim("username").asString()).isEqualTo("alice");
         assertThat(access.getClaim("groups").asList(String.class)).containsExactly("engineers");
         assertThat(access.getClaim("client_id").asString()).isEqualTo("trusted-public");
 
-        String refresh = tokens.get("refresh_token").asText();
+        String refresh = tokens.get("refresh_token").asString();
         JsonNode refreshed = token(Map.of("grant_type", "refresh_token", "refresh_token", refresh,
                 "client_id", "trusted-public")).andExpect(status().isOk()).andReturnJson();
-        assertThat(verify(refreshed.get("access_token").asText()).getAudience()).contains(RESOURCE);
+        assertThat(verify(refreshed.get("access_token").asString()).getAudience()).contains(RESOURCE);
 
         // reusing the rotated token revokes the whole chain
         token(Map.of("grant_type", "refresh_token", "refresh_token", refresh, "client_id", "trusted-public"))
                 .andExpect(jsonPath("$.error").value("invalid_grant"));
-        token(Map.of("grant_type", "refresh_token", "refresh_token", refreshed.get("refresh_token").asText(),
+        token(Map.of("grant_type", "refresh_token", "refresh_token", refreshed.get("refresh_token").asString(),
                 "client_id", "trusted-public"))
                 .andExpect(jsonPath("$.error").value("invalid_grant"));
     }
@@ -160,7 +160,7 @@ class OAuthAuthorizationFlowTest {
         exchangeCode(code, "trusted-public", redirect, VERIFIER)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("invalid_grant"));
-        token(Map.of("grant_type", "refresh_token", "refresh_token", tokens.get("refresh_token").asText(),
+        token(Map.of("grant_type", "refresh_token", "refresh_token", tokens.get("refresh_token").asString(),
                 "client_id", "trusted-public"))
                 .andExpect(jsonPath("$.error").value("invalid_grant"));
     }
@@ -252,21 +252,21 @@ class OAuthAuthorizationFlowTest {
                 .andExpect(status().isOk()).andReturn());
 
         // refresh bound to the client: other/no client is rejected, the owner succeeds
-        token(Map.of("grant_type", "refresh_token", "refresh_token", tokens.get("refresh_token").asText()))
+        token(Map.of("grant_type", "refresh_token", "refresh_token", tokens.get("refresh_token").asString()))
                 .andExpect(jsonPath("$.error").value("invalid_client"));
-        token(Map.of("grant_type", "refresh_token", "refresh_token", tokens.get("refresh_token").asText(),
+        token(Map.of("grant_type", "refresh_token", "refresh_token", tokens.get("refresh_token").asString(),
                 "client_id", "trusted-public"))
                 .andExpect(jsonPath("$.error").value("invalid_grant"));
         JsonNode refreshed = json(mockMvc.perform(form(Map.of("grant_type", "refresh_token",
-                        "refresh_token", tokens.get("refresh_token").asText())).header("Authorization", basic))
+                        "refresh_token", tokens.get("refresh_token").asString())).header("Authorization", basic))
                 .andExpect(status().isOk()).andReturn());
 
         // revocation kills the chain
         mockMvc.perform(post("/oauth/revoke").contentType(MediaType.APPLICATION_FORM_URLENCODED)
-                        .param("token", refreshed.get("refresh_token").asText()).header("Authorization", basic))
+                        .param("token", refreshed.get("refresh_token").asString()).header("Authorization", basic))
                 .andExpect(status().isOk());
         mockMvc.perform(form(Map.of("grant_type", "refresh_token",
-                        "refresh_token", refreshed.get("refresh_token").asText())).header("Authorization", basic))
+                        "refresh_token", refreshed.get("refresh_token").asString())).header("Authorization", basic))
                 .andExpect(jsonPath("$.error").value("invalid_grant"));
     }
 
@@ -295,9 +295,9 @@ class OAuthAuthorizationFlowTest {
                 .andExpect(status().isCreated())
                 .andExpect(header().string("Cache-Control", "no-store"))
                 .andReturnJson();
-        String clientId = reg.get("client_id").asText();
+        String clientId = reg.get("client_id").asString();
         assertThat(reg.has("client_secret")).isFalse();
-        assertThat(reg.get("token_endpoint_auth_method").asText()).isEqualTo("none");
+        assertThat(reg.get("token_endpoint_auth_method").asString()).isEqualTo("none");
 
         MockHttpSession session = new MockHttpSession();
         MvcResult page = mockMvc.perform(authorizeRequest(clientId, "http://127.0.0.1:5555/cb").session(session).with(user("gina")))
@@ -311,7 +311,7 @@ class OAuthAuthorizationFlowTest {
                 .andExpect(status().isFound()).andReturn();
         JsonNode tokens = exchangeCode(query(approved).get("code"), clientId, "http://127.0.0.1:5555/cb", VERIFIER)
                 .andExpect(status().isOk()).andReturnJson();
-        assertThat(verify(tokens.get("access_token").asText()).getClaim("client_id").asString()).isEqualTo(clientId);
+        assertThat(verify(tokens.get("access_token").asString()).getClaim("client_id").asString()).isEqualTo(clientId);
     }
 
     @Test
@@ -319,8 +319,8 @@ class OAuthAuthorizationFlowTest {
         String redirect = "https://app.client.test/cb";
         JsonNode reg = register(Map.of("redirect_uris", List.of(redirect)))
                 .andExpect(status().isCreated()).andReturnJson();
-        String clientId = reg.get("client_id").asText();
-        assertThat(reg.get("token_endpoint_auth_method").asText()).isEqualTo("client_secret_basic");
+        String clientId = reg.get("client_id").asString();
+        assertThat(reg.get("token_endpoint_auth_method").asString()).isEqualTo("client_secret_basic");
         assertThat(reg.get("client_secret_expires_at").asLong()).isZero();
         assertThat(reg.get("grant_types").toString()).contains("refresh_token");
 
@@ -328,7 +328,7 @@ class OAuthAuthorizationFlowTest {
         exchangeCode(code, clientId, redirect, VERIFIER).andExpect(jsonPath("$.error").value("invalid_client"));
         String code2 = consentAndGetCode(clientId, redirect, "hank");
         String basic = "Basic " + Base64.getEncoder().encodeToString(
-                (clientId + ":" + reg.get("client_secret").asText()).getBytes(StandardCharsets.UTF_8));
+                (clientId + ":" + reg.get("client_secret").asString()).getBytes(StandardCharsets.UTF_8));
         mockMvc.perform(form(Map.of("grant_type", "authorization_code", "code", code2,
                         "redirect_uri", redirect, "code_verifier", VERIFIER)).header("Authorization", basic))
                 .andExpect(status().isOk());
@@ -357,7 +357,7 @@ class OAuthAuthorizationFlowTest {
         String refresh = refreshTokenService.issue("legacy-user").value();
         JsonNode tokens = token(Map.of("grant_type", "refresh_token", "refresh_token", refresh))
                 .andExpect(status().isOk()).andReturnJson();
-        DecodedJWT access = verify(tokens.get("access_token").asText());
+        DecodedJWT access = verify(tokens.get("access_token").asString());
         assertThat(access.getAudience()).containsExactly("layer1-audience");
         assertThat(access.getClaim("client_id").isMissing()).isTrue();
     }
